@@ -885,6 +885,24 @@ static void runAction(char command) {
   }
 }
 
+// Open one app by bundle ID (the container instances' launch command from Android):
+// 'O' + bundle ID + newline on the quick-actions FIFO ('O' is unused by the single-byte
+// commands; 'L' is Location). Only [A-Za-z0-9.-] is taken, so the
+// line can never become anything else; SpringBoard opens the app (built-in or installed
+// alike) in the one shared iOS system, as a tap on its icon would.
+static void openIosApp(NSString *bundleId) {
+  if (!bundleId.length || bundleId.length > 255) return;
+  for (NSUInteger i = 0; i < bundleId.length; i++) {
+    unichar c = [bundleId characterAtIndex:i];
+    BOOL ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '-';
+    if (!ok) return;
+  }
+  dlopen("/System/Library/Frameworks/CoreServices.framework/CoreServices", RTLD_LAZY);
+  LSApplicationWorkspace *ws = [NSClassFromString(@"LSApplicationWorkspace") defaultWorkspace];
+  BOOL ok = [ws respondsToSelector:@selector(openApplicationWithBundleID:)] && [ws openApplicationWithBundleID:bundleId];
+  if (!ok) NSLog(@"cannot open iOS app %@", bundleId);
+}
+
 static void watchControls(void) {
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
     const char *path = "/dev/idroid-quick-actions";
@@ -899,7 +917,18 @@ static void watchControls(void) {
         char commands[64];
         ssize_t n = read(p.fd, commands, sizeof commands);
         if (n < 0 && errno != EINTR && errno != EAGAIN) break;
-        for (ssize_t i = 0; i < n; ++i) @autoreleasepool { runAction(commands[i]); }
+        // Single-byte commands as before, plus one line command: 'O' starts a bundle ID
+        // that runs to the newline (Installer.openApp writes it in one write). Bytes of
+        // the line are collected across reads, so a split write still opens the right app.
+        static NSMutableString *launch;
+        for (ssize_t i = 0; i < n; ++i) {
+          char command = commands[i];
+          if (launch) {
+            if (command == '\n') { openIosApp(launch); launch = nil; }
+            else if (launch.length < 256) [launch appendFormat:@"%c", command];
+          } else if (command == 'O') launch = [NSMutableString string];
+          else if (command != '\n') @autoreleasepool { runAction(command); }
+        }
       }
       if (p.revents & POLLHUP) {
         int next;

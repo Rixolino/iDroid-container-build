@@ -367,6 +367,7 @@ public final class MainActivity extends Activity {
             homeReady = new HomeReady(this, panel, new GuestShare(this, device.home(this)), () -> {
                 if (orientationLock != null) orientationLock.onHomeReady();
                 runOnUiThread(bluetooth::reconcile);
+                launchPendingApp();  // a container instance's app, once SpringBoard is up
             });
         }
         android.widget.FrameLayout root = new android.widget.FrameLayout(this);
@@ -399,6 +400,7 @@ public final class MainActivity extends Activity {
         else if (Build.VERSION.SDK_INT >= 33) takeBack();
         if (!watch) Installer.recover(this);
         if (savedInstanceState == null) Installer.handle(this, getIntent());  // IPA files (InstallActivity)
+        handleOpenApp(getIntent());  // a container instance's shortcut or idroid://app/<id> link
         if (device == Device.PHONE) {
             quickActions = new GuestQuickActions(this, panel);
             bootHelp = new BootHelp(this);
@@ -418,6 +420,45 @@ public final class MainActivity extends Activity {
         if (hasWindowFocus()) GuestClipboard.onPanelFocus(this);
         Installer.handle(this, intent);
         handleQuickActions(intent);
+        handleOpenApp(intent);
+    }
+
+    /** The bundle a container shortcut (or idroid://app/<id> link) asked to open, until SpringBoard takes it. */
+    private volatile String pendingApp;
+
+    /**
+     * A pinned container shortcut (AppShortcut), a Settings row or an idroid://app/<bundleId>
+     * link: remember the bundle and open it once iOS's Home Screen is up (launchPendingApp,
+     * from HomeReady's callback). Booting iOS when it is off is onStart's ordinary work.
+     */
+    private void handleOpenApp(android.content.Intent intent) {
+        if (intent == null || !Device.current(this).ios()) return;
+        String bundle = null;
+        if (AppShortcut.ACTION.equals(intent.getAction())) bundle = intent.getStringExtra(AppShortcut.EXTRA_BUNDLE);
+        else if (android.content.Intent.ACTION_VIEW.equals(intent.getAction()) && intent.getData() != null
+                && "idroid".equals(intent.getData().getScheme())
+                && "app".equals(intent.getData().getHost())
+                && intent.getData().getPathSegments().size() > 0)
+            bundle = intent.getData().getPathSegments().get(0);
+        if (!IosApps.validBundleId(bundle)) return;
+        pendingApp = bundle;
+        launchPendingApp();
+    }
+
+    /** Opens the remembered bundle in iOS when SpringBoard is up; retries while its daemon picks up the FIFO. */
+    private void launchPendingApp() {
+        String bundle = pendingApp;
+        if (bundle == null || isFinishing() || isDestroyed()) return;
+        if (!HomeReady.isSince(this, 0)) return;  // the HomeReady callback calls this again when it is
+        pendingApp = null;
+        final android.content.Context app = getApplicationContext();
+        new Thread(() -> {
+            for (int i = 0; i < 30 && !isDestroyed(); i++) {
+                if (Installer.openApp(app, bundle)) return;
+                try { Thread.sleep(1000); } catch (InterruptedException e) { return; }
+            }
+            android.util.Log.w("iDroid", "iOS app " + bundle + " did not open (daemon not answering)");
+        }, "open ios app").start();
     }
 
     private void handleQuickActions(android.content.Intent intent) {
