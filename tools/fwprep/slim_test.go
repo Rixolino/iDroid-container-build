@@ -14,6 +14,9 @@ func TestSlimPruneKeepsAndroidBackedOnly(t *testing.T) {
 			"/a": job("com.apple.backboardd"),
 			"/b": job("com.apple.locationd"),
 			"/c": job("com.apple.mediaserverd"),
+			"/g": job("com.apple.sandboxd"),
+			"/h": job("com.apple.amfid"),
+			"/i": job("com.apple.mobile.installd"),
 			"/d": job("com.apple.SpringBoard"),
 			"/e": job("com.apple.telephonyutilities.telephonyutilities"),
 			"/f": job("com.apple.weatherd"),
@@ -22,7 +25,7 @@ func TestSlimPruneKeepsAndroidBackedOnly(t *testing.T) {
 	}
 	pruneLaunchdDocWith(doc, false, true, true)
 	jobs := doc["LaunchDaemons"].(map[string]any)
-	for _, keep := range []string{"/a", "/b", "/c"} {
+	for _, keep := range []string{"/a", "/b", "/c", "/g", "/h", "/i"} {
 		if _, ok := jobs[keep]; !ok {
 			t.Fatalf("slim dropped %s", keep)
 		}
@@ -57,6 +60,7 @@ func TestSlimKeepEntry(t *testing.T) {
 		{"System/Library", "Frameworks"}, {"System/Library", "PrivateFrameworks"},
 		{"System/Library", "CoreServices"}, {"System/Library", "xpc"},
 		{"System/Library", "LaunchDaemons"}, {"System/Library", "Sandbox"},
+		{"System/Library", "TextInput"},
 		{"System/Library/Caches", "com.apple.dyld"},
 		{"usr", "libexec"}, {"usr", "lib"}, {"private", "var"}, {"Library", "Apple"},
 		{"System/Library/Frameworks", "Foundation.framework"},

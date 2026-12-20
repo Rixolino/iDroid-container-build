@@ -542,6 +542,13 @@ var slimKeepLabels = map[string]bool{
 	"com.apple.usernotificationsd":             true,
 	"com.apple.mobileactivationd":              true,
 	"com.apple.coreauthd":                      true,
+	// Needed to start an app at all, though no client asks for them by name first:
+	// sandboxd applies the sandbox profile, amfid answers code-signing queries dyld and
+	// launchd make while spawning, and mobile.installd installs apps (the installer
+	// daemon's LSApplicationWorkspace installs go through it).
+	"com.apple.sandboxd":         true,
+	"com.apple.amfid":            true,
+	"com.apple.mobile.installd":  true,
 }
 
 const launchdCacheSumFile = ".launchd.sha256"

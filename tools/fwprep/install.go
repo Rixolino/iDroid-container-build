@@ -112,11 +112,14 @@ func installEntries(system bool, cacheDir string) entryFilter {
 // slimKeepEntry decides which entries of a volume a slim install extracts: only what
 // ikernel needs to boot a program and run one app — the dyld shared cache and its
 // directory, the framework bundles, CoreServices (SystemVersion, launchd's job cache
-// under xpc), the launch daemon/agent tables, sandbox profiles, fonts, the runtime
+// under xpc), the launch daemon/agent tables, sandbox profiles, fonts, TextInput (the
+// software keyboard's resources, which UIKit loads for text fields), the runtime
 // libraries and libexec daemons under usr, and the Data skeleton under private/var.
 // Everything Apple ships beyond that (the built-in apps, personalization assets, the
 // preference bundles UI, ...) is not extracted at all. Nothing extracted is modified:
-// the cache patching afterwards is the same one a full install does.
+// the cache patching afterwards is the same one a full install does. A slim root is
+// one-way: without the built-in apps (SpringBoard among them) only a slim boot fits
+// it; the full system needs a full install again.
 func slimKeepEntry(dir, name string) bool {
 	switch dir {
 	case "":
@@ -130,7 +133,7 @@ func slimKeepEntry(dir, name string) bool {
 	case "System/Library":
 		switch name {
 		case "Caches", "CoreServices", "Frameworks", "PrivateFrameworks", "xpc",
-			"LaunchDaemons", "LaunchAgents", "Sandbox", "Fonts":
+			"LaunchDaemons", "LaunchAgents", "Sandbox", "Fonts", "TextInput":
 			return true
 		}
 		return false
