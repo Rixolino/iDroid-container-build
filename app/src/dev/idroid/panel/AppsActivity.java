@@ -3,127 +3,164 @@
 package dev.idroid.panel;
 
 import android.app.Activity;
-import android.content.Context;
-import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.File;
-import java.io.IOException;
 import java.util.List;
 
 /**
- * The iOS apps container as its own Android screen (the launcher shortcut "iOS apps",
- * and Settings > Apps). It only reads the guest root: listing the apps never boots iOS.
- * Each app is an instance from here: tapping one opens it (in the full system, or slim
- * when the toggle is on), and it can be pinned on the Android home screen as a separate
- * Android app (AppShortcut). Everything stays in this app's private files: no Android
- * system file is touched, and no Apple component is modified — the catalog reads the
- * firmware's bundles as they are.
+ * The iOS apps as their own Android screen (its own task, from the launcher shortcut or
+ * Settings): a catalog read straight from the guest root's bundles. Opening this screen
+ * boots nothing — IosApps.scan is file reading only — and each row launches its app as a
+ * separate Android instance (AppShortcut: its own task, name and icon). Apple's bundles,
+ * frameworks and binaries are only read, never altered; what runs for an app is the
+ * minimal runtime serving it (full or slim boot, from the row's menu), with no OS
+ * desktop in between.
  */
 public final class AppsActivity extends Activity {
     private Ui ui;
     private LinearLayout body;
+    private File root;
 
     @Override
-    protected void attachBaseContext(Context base) {
+    protected void attachBaseContext(android.content.Context base) {
         super.attachBaseContext(AppLanguage.wrap(ThemePrefs.wrap(base)));
     }
 
     @Override
-    protected void onCreate(Bundle saved) {
-        super.onCreate(saved);
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
         ui = new Ui(this);
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(ui.bg);
         body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(ui.dp(16), ui.dp(20), ui.dp(16), ui.dp(24));
+        body.setPadding(ui.dp(16), ui.dp(16), ui.dp(16), ui.dp(24));
         scroll.addView(body);
         ui.column(body);
         setContentView(scroll);
-        render();
-    }
-
-    private void render() {
-        body.removeAllViews();
-        ui.label(body, getString(R.string.apps_shortcut), 28, ui.textPrimary).setPadding(0, 0, 0, ui.dp(4));
-        ui.paragraph(body, getString(R.string.apps_screen_detail));
-        Device device = Device.current(this);
-        if (!device.ios() || !device.installed(this)) {
-            LinearLayout g = ui.card(body, null);
-            ui.paragraph(g, getString(R.string.apps_no_firmware));
+        TextView title = ui.label(body, getString(R.string.apps_shortcut), 28, ui.textPrimary);
+        title.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        if (!Device.current(this).ios()) {
+            ui.paragraph(body, getString(R.string.ipa_phone_only));
             return;
         }
-        // Slim toggle: next boots use the minimal daemon set (fwprep job -slim) and,
-        // for a firmware (re)install, only the files such a boot needs (fwprep install -slim).
-        android.content.SharedPreferences panel = getSharedPreferences("panel", MODE_PRIVATE);
-        LinearLayout g = ui.card(body, null);
-        ui.switchRow(g, getString(R.string.apps_slim), getString(R.string.apps_slim_detail),
-                panel.getBoolean(SettingsActivity.APPS_SLIM, false),
-                (button, checked) -> panel.edit().putBoolean(SettingsActivity.APPS_SLIM, checked).apply());
+        root = new File(Device.current(this).home(this), "root");
         ui.paragraph(body, getString(R.string.apps_loading));
-        File root = new File(device.home(this), "root");
         new Thread(() -> {
             List<IosApps.Entry> apps = IosApps.scan(root);
             runOnUiThread(() -> {
-                if (isFinishing() || isDestroyed()) return;
-                // Drop the loading line (the last child), then list the apps.
-                body.removeViewAt(body.getChildCount() - 1);
-                if (apps.isEmpty()) {
-                    LinearLayout empty = ui.card(body, getString(R.string.apps_container));
-                    ui.paragraph(empty, getString(R.string.apps_empty));
-                    return;
-                }
-                LinearLayout mine = null, builtins = null;
-                for (IosApps.Entry e : apps) {
-                    if (e.builtin) {
-                        if (builtins == null) builtins = ui.card(body, getString(R.string.apps_builtin));
-                    } else if (mine == null) mine = ui.card(body, getString(R.string.apps_container));
-                    ui.row(e.builtin ? builtins : mine, e.label, e.bundleId, v -> appMenu(e));
-                }
+                if (!isFinishing() && !isDestroyed()) show(apps);
             });
-        }, "scan ios apps").start();
+        }, "ios apps scan").start();
     }
 
-    /** One container app's choices: open it now, or pin it on the Android home screen as its own app. */
-    private void appMenu(IosApps.Entry e) {
-        Dialogs.Builder dialog = Dialogs.builder(this)
+    private void show(List<IosApps.Entry> apps) {
+        body.removeAllViews();
+        TextView title = ui.label(body, getString(R.string.apps_shortcut), 28, ui.textPrimary);
+        title.setTypeface(android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL));
+        if (apps.isEmpty()) {
+            ui.paragraph(body, getString(R.string.apps_empty));
+            return;
+        }
+        LinearLayout mine = null, builtins = null;
+        for (IosApps.Entry e : apps) {
+            if (e.builtin) {
+                if (builtins == null) builtins = ui.card(body, getString(R.string.apps_builtin));
+            } else if (mine == null) mine = ui.card(body, getString(R.string.apps_container));
+            row(e.builtin ? builtins : mine, e);
+        }
+    }
+
+    /** One app: its icon (or a letter tile), its name and bundle ID; tap for its menu. */
+    private void row(LinearLayout group, IosApps.Entry e) {
+        LinearLayout r = new LinearLayout(this);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setMinimumHeight(ui.dp(64));
+        r.setPadding(ui.dp(16), ui.dp(8), ui.dp(16), ui.dp(8));
+        r.setOnClickListener(v -> menu(e));
+        r.setOnLongClickListener(v -> { menu(e); return true; });
+        ImageView icon = new ImageView(this);
+        Bitmap bitmap = e.icon != null && e.icon.isFile()
+                ? BitmapFactory.decodeFile(e.icon.getPath()) : null;
+        if (bitmap != null && bitmap.getWidth() > 0) {
+            if (bitmap.getWidth() != 96 || bitmap.getHeight() != 96)
+                bitmap = Bitmap.createScaledBitmap(bitmap, 96, 96, true);
+            icon.setImageBitmap(bitmap);
+        } else {
+            icon.setImageResource(R.mipmap.ic_launcher);
+        }
+        icon.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(ui.dp(44), ui.dp(44));
+        iconParams.rightMargin = ui.dp(12);
+        r.addView(icon, iconParams);
+        LinearLayout texts = new LinearLayout(this);
+        texts.setOrientation(LinearLayout.VERTICAL);
+        ui.label(texts, e.label, 17, ui.textPrimary);
+        ui.label(texts, e.bundleId, 13, ui.textSecondary);
+        r.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        group.addView(r);
+    }
+
+    /** Open normally, open slim (minimal runtime), or pin on the Android home screen. */
+    private void menu(IosApps.Entry e) {
+        boolean pin = AppShortcut.pinSupported(this);
+        CharSequence[] items = pin
+                ? new CharSequence[] {getString(R.string.apps_open), getString(R.string.apps_slim_open),
+                        getString(R.string.apps_add_home)}
+                : new CharSequence[] {getString(R.string.apps_open), getString(R.string.apps_slim_open)};
+        Dialogs.builder(this)
                 .setTitle(e.label)
                 .setMessage(e.bundleId + (e.builtin ? "\n" + getString(R.string.apps_builtin_detail) : ""))
                 .setNegativeButton(android.R.string.cancel, null)
-                .setPositiveButton(R.string.apps_open, (d, i) -> openContainerApp(e));
-        if (AppShortcut.pinSupported(this))
-            dialog.setNeutralButton(R.string.apps_add_home, (d, i) -> {
-                try {
-                    IosApps.instantiate(Kernel.home(this), e);
-                } catch (IOException ex) {
-                    Toast.makeText(this, R.string.apps_instantiate_failed, Toast.LENGTH_LONG).show();
-                    return;
-                }
-                if (!AppShortcut.pin(this, e))
-                    Toast.makeText(this, R.string.apps_pin_failed, Toast.LENGTH_LONG).show();
-            });
-        dialog.show();
+                .setItems(items, (d, i) -> {
+                    if (i == 0) open(e, false);
+                    else if (i == 1) open(e, true);
+                    else if (!pinInstance(e))
+                        Toast.makeText(this, R.string.apps_pin_failed, Toast.LENGTH_LONG).show();
+                })
+                .show();
     }
 
-    /** Instantiates `e` and opens it in its own Android task (MainActivity boots iOS if needed). */
-    private void openContainerApp(IosApps.Entry e) {
+    /** Instantiates `e`, then pins it on the Android home screen as its own app. */
+    private boolean pinInstance(IosApps.Entry e) {
         try {
             IosApps.instantiate(Kernel.home(this), e);
-        } catch (IOException ex) {
-            android.util.Log.w("iDroid", "Cannot instantiate " + e.bundleId, ex);
+        } catch (java.io.IOException ex) {
+            Toast.makeText(this, R.string.apps_instantiate_failed, Toast.LENGTH_LONG).show();
+            return true;  // the failure was already said; no second toast from pin
         }
-        boolean slim = getSharedPreferences("panel", MODE_PRIVATE)
-                .getBoolean(SettingsActivity.APPS_SLIM, false);
-        startActivity(slim
-                ? AppShortcut.launchSlimIntent(this, e.bundleId)
-                : AppShortcut.launchIntent(this, e.bundleId));
+        return AppShortcut.pin(this, e);
     }
 
-    static void open(Context c) {
-        c.startActivity(new Intent(c, AppsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    private void open(IosApps.Entry e, boolean slim) {
+        try {
+            IosApps.instantiate(Kernel.home(this), e);
+        } catch (java.io.IOException ex) {
+            android.util.Log.w("iDroid", "Cannot instantiate " + e.bundleId, ex);
+        }
+        // The slim boot is decided where the boot happens (GuestFiles reads this
+        // preference for fwprep job -slim), so a slim open turns it on here.
+        if (slim) getSharedPreferences("panel", MODE_PRIVATE).edit()
+                .putBoolean(SettingsActivity.APPS_SLIM, true).apply();
+        startActivity(slim ? AppShortcut.launchSlimIntent(this, e)
+                : AppShortcut.instanceIntent(this, e));
+    }
+
+    /** Opens this screen in its own task (Settings > Apps). */
+    static void open(android.content.Context c) {
+        c.startActivity(new android.content.Intent(c, AppsActivity.class)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
     }
 }

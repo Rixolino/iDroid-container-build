@@ -189,6 +189,7 @@
     <string name="apps_no_firmware">Set up iOS first: no firmware is installed on this device yet.</string>
     <string name="apps_loading">Reading the apps…</string>
     <string name="apps_slim">Slim mode: app only, minimal services</string>
+    <string name="apps_slim_open">Open (slim mode)</string>
     <string name="apps_slim_detail">Boots iOS with only the essential daemons and the ones backed by Android hardware (screen, audio, camera, location, Wi-Fi, Bluetooth, battery, sensors), then opens the app directly — no Home Screen. Apps that need a missing service fail; their log says which.</string>
 
     <string name="pad_zoom_guest">Use two fingers in iPadOS</string>
