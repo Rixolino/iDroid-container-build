@@ -87,6 +87,15 @@
             android:exported="false"
             android:theme="@style/Theme.Idroid"
             android:screenOrientation="portrait" />
+        <!-- The iOS apps screen (shortcuts.xml): its own task, reads the catalog from the
+             bundles only — opening it boots nothing. -->
+        <activity
+            android:name=".AppsActivity"
+            android:exported="false"
+            android:label="@string/apps_shortcut"
+            android:theme="@style/Theme.Idroid"
+            android:taskAffinity="dev.idroid.panel.apps"
+            android:screenOrientation="portrait" />
         <!-- The logs' archives, to the app they are shared with (LogShare). -->
         <provider
             android:name=".LogProvider"

@@ -441,6 +441,7 @@ public final class MainActivity extends Activity {
                 && intent.getData().getPathSegments().size() > 0)
             bundle = intent.getData().getPathSegments().get(0);
         if (!IosApps.validBundleId(bundle)) return;
+        setInstanceTaskDescription(intent, bundle);
         // Slim mode (Settings > Apps toggle): launchd with only the essential and
         // Android-backed daemons, no SpringBoard — so there is no home-ready to wait
         // for; the app is opened by retrying the daemon's launch command instead. A
@@ -466,6 +467,36 @@ public final class MainActivity extends Activity {
             return;
         }
         launchPendingApp();
+    }
+
+    /**
+     * This app instance's own identity in Android recents: its label and icon (from the
+     * instance intent AppShortcut made), instead of the app's generic task entry. Apple
+     * components are untouched: this only names the Android task wrapping the launch.
+     */
+    private void setInstanceTaskDescription(android.content.Intent intent, String bundle) {
+        String label = intent.getStringExtra(AppShortcut.EXTRA_LABEL);
+        if (label == null || label.isEmpty()) label = bundle;
+        android.graphics.Bitmap icon = null;
+        String path = intent.getStringExtra(AppShortcut.EXTRA_ICON);
+        if (path != null) {
+            icon = android.graphics.BitmapFactory.decodeFile(path);
+            if (icon != null && icon.getWidth() > 0 && (icon.getWidth() != 144 || icon.getHeight() != 144))
+                icon = android.graphics.Bitmap.createScaledBitmap(icon, 144, 144, true);
+        }
+        if (icon == null) {
+            android.graphics.drawable.BitmapDrawable d = null;
+            try {
+                android.graphics.drawable.Drawable dr = getResources().getDrawable(R.mipmap.ic_launcher, getTheme());
+                if (dr instanceof android.graphics.drawable.BitmapDrawable)
+                    d = (android.graphics.drawable.BitmapDrawable) dr;
+            } catch (RuntimeException ignored) { }
+            icon = d != null ? d.getBitmap() : null;
+        }
+        android.app.ActivityManager.TaskDescription td;
+        if (Build.VERSION.SDK_INT >= 28) td = new android.app.ActivityManager.TaskDescription(label, icon, 0);
+        else td = new android.app.ActivityManager.TaskDescription(label, icon);
+        setTaskDescription(td);
     }
 
     /**
