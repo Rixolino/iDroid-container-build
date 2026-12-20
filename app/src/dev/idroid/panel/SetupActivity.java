@@ -737,6 +737,18 @@ public final class SetupActivity extends Activity {
         String total = Setup.bytes(FirmwareDownload.total(this));
         Device device = Device.current(this);
         text(body, getString(R.string.firmware_body, device.version, device.build, device.name, total, device.system), 16, WHITE);
+        if (device.ios()) {
+            // Minimal version: the same download, but the install extracts only the
+            // files a boot for one app needs (fwprep install -slim, read by
+            // FirmwareInstall from this preference) and boots with the minimal,
+            // Android-backed daemon set. The full system can be installed again any
+            // time by turning this off and deleting the system in Settings.
+            android.content.SharedPreferences panel = getSharedPreferences("panel", MODE_PRIVATE);
+            LinearLayout slimCard = ui.card(body, null);
+            ui.switchRow(slimCard, getString(R.string.firmware_slim), getString(R.string.firmware_slim_detail),
+                    panel.getBoolean(SettingsActivity.APPS_SLIM, false),
+                    (button, checked) -> panel.edit().putBoolean(SettingsActivity.APPS_SLIM, checked).apply());
+        }
         offerCleanup();
         if (DownloadService.localRunning()) {
             text(body, getString(R.string.local_install), 15, WHITE);
