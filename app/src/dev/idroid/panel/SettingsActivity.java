@@ -50,6 +50,9 @@ public final class SettingsActivity extends Activity {
     /** The launcher shortcut's opening of the Apps page (res/xml/shortcuts.xml). */
     static final String APPS_ACTION = "dev.idroid.panel.APPS";
 
+    /** The app-only prototype's toggle, in the "panel" preferences (Apps page). */
+    static final String APPS_APP_ONLY = "app-only";
+
     private Ui ui;
     private int WHITE, GREY, GREEN, RED;  // the palette (Ui), under the names the code reads
     static final String SITE = "https://idroid.run";
@@ -1613,6 +1616,13 @@ public final class SettingsActivity extends Activity {
             row(g, getString(R.string.clip_title), getString(R.string.clip_detail), v -> GuestClipboard.menu(this));
         row(g, getString(R.string.folder_title), getString(R.string.folder_detail),
                 v -> AndroidFolder.choose(this, current));
+        if (current.ios()) {
+            // App-only prototype: opening an app boots its executable alone (no launchd).
+            android.content.SharedPreferences panel = getSharedPreferences("panel", MODE_PRIVATE);
+            ui.switchRow(g, getString(R.string.apps_app_only), getString(R.string.apps_app_only_detail),
+                    panel.getBoolean(APPS_APP_ONLY, false),
+                    (button, checked) -> panel.edit().putBoolean(APPS_APP_ONLY, checked).apply());
+        }
         containerApps(current);
     }
 
@@ -1668,7 +1678,13 @@ public final class SettingsActivity extends Activity {
         } catch (IOException ex) {
             android.util.Log.w("iDroid", "Cannot instantiate " + e.bundleId, ex);
         }
-        startActivity(AppShortcut.launchIntent(this, e.bundleId));
+        // App-only prototype on: boot the app's executable alone instead of opening it in
+        // the full system (experimental: the missing system daemons show up in ikernel.log).
+        String guestExe = getSharedPreferences("panel", MODE_PRIVATE).getBoolean(APPS_APP_ONLY, false)
+                ? e.guestExecutable(new java.io.File(Kernel.home(this), "root")) : null;
+        startActivity(guestExe != null
+                ? AppShortcut.launchAppOnlyIntent(this, e.bundleId, guestExe)
+                : AppShortcut.launchIntent(this, e.bundleId));
     }
 
     private void hardware() {

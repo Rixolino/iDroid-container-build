@@ -441,7 +441,23 @@ public final class MainActivity extends Activity {
                 && intent.getData().getPathSegments().size() > 0)
             bundle = intent.getData().getPathSegments().get(0);
         if (!IosApps.validBundleId(bundle)) return;
+        // App-only prototype (Settings > Apps toggle): boot this app's executable as the
+        // one guest program, no launchd. Off the main thread: ending the running system
+        // and waiting for its panel takes seconds.
+        String guestExe = intent.getStringExtra(AppShortcut.EXTRA_GUEST_EXE);
+        if (guestExe != null && guestExe.startsWith("/") && !guestExe.contains("..")) {
+            final android.content.Context app = getApplicationContext();
+            new Thread(() -> Kernel.bootApplicationOnly(app, guestExe), "app-only boot").start();
+            return;
+        }
         pendingApp = bundle;
+        // Coming from an app-only boot: a normal open wants the whole system back first
+        // (the restart recreates this activity, which asks again with the same intent).
+        if (Kernel.bootedSingleProgram()) {
+            final android.content.Context app = getApplicationContext();
+            new Thread(() -> Kernel.restartPhone(app), "app-only restore").start();
+            return;
+        }
         launchPendingApp();
     }
 

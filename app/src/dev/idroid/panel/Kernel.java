@@ -39,6 +39,16 @@ final class Kernel {
     static volatile BootStats stats;
     private static volatile String activeMacPanelSpec;
     private static volatile File lastMacPanelFile;
+    /**
+     * App-only prototype (Settings > Apps): a guest executable to boot instead of launchd
+     * for the next boot only (the app's own process as the one guest). Set by
+     * bootApplicationOnly, consumed by boot. Most GUI apps will miss the daemons launchd
+     * would have started (backboardd, containermanagerd, ...): that is what the prototype
+     * is there to find out, from ikernel.log on the device.
+     */
+    private static volatile String singleProgram;
+    private static volatile boolean bootedSingleProgram;  // the running boot is app-only
+
     private static Process process;  // the first ikernel process (launchd), if this app process started it
     private static VideoDecoderLink video;  // owned by this boot, not by an Activity
     private static boolean shuttingDown;  // terminal for this app process, guarded by Kernel.class
@@ -139,6 +149,13 @@ final class Kernel {
         new InstallJobs(home).discardPreviews();
         String panelSocket = PanelLink.socketPath(c).getPath();
         java.util.List<String> program = safe ? java.util.Collections.emptyList() : lines(new File(home, "ikernel.run"));
+        bootedSingleProgram = false;
+        if (!safe && singleProgram != null) {  // app-only prototype: this app's executable, no launchd
+            program = new java.util.ArrayList<>();
+            program.add(singleProgram);
+            singleProgram = null;
+            bootedSingleProgram = true;
+        }
         if (device == Device.PHONE && program.isEmpty() && panelEnabled(extra, panelSocket))
             boot.watchPhone(Setup.firstBoot(c));
         String ikernel = c.getApplicationInfo().nativeLibraryDir + "/libikernel.so";
@@ -596,6 +613,22 @@ final class Kernel {
         return true;
     }
 
+    /** Whether the system now running was booted app-only (one guest program, no launchd). */
+    static boolean bootedSingleProgram() {
+        return bootedSingleProgram;
+    }
+
+    /**
+     * Boots `guestExe` as the one guest program instead of launchd (app-only prototype):
+     * ends whatever system runs and starts that boot. Off the main thread (switchTo waits
+     * for the old panel to go).
+     */
+    static synchronized void bootApplicationOnly(Context c, String guestExe) {
+        if (Device.current(c) != Device.PHONE || !hasFirmware(c)) return;
+        singleProgram = guestExe;
+        restartPhone(c);
+    }
+
     /** Restarts macOS with freshly resolved panel geometry when desktop settings change. */
     static synchronized void restartMac(Context c) {
         if (Device.current(c) != Device.MAC || !hasFirmware(c)) return;
@@ -806,6 +839,8 @@ final class Kernel {
 
     /** Powers the phone off: ends every guest process. */
     static synchronized void shutdown() {
+        singleProgram = null;
+        bootedSingleProgram = false;
         BackgroundService.stop();
         WifiLink.stop();
         ExitReport.finish();

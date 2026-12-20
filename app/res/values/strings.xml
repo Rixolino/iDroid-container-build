@@ -185,6 +185,8 @@
     <string name="apps_shortcut">iOS apps</string>
     <string name="apps_pin_failed">This launcher did not add the shortcut.</string>
     <string name="apps_instantiate_failed">Cannot create this app\'s container.</string>
+    <string name="apps_app_only">Experimental: run the app alone</string>
+    <string name="apps_app_only_detail">Boots only the app\'s own program, without the rest of iOS. Most apps will fail until their system services are added; their log is the point.</string>
 
     <string name="pad_zoom_guest">Use two fingers in iPadOS</string>
     <string name="pad_zoom_panel">Use two fingers to zoom the iPad screen</string>

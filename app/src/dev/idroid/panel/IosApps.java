@@ -34,15 +34,33 @@ final class IosApps {
         final String bundleId;
         final String label;
         final File dir;      // the .app bundle, in the guest root
+        final String executable;  // CFBundleExecutable: the guest program's name inside the bundle
         final boolean builtin;  // shipped in the firmware, not installed from an IPA
         final File icon;     // the best PNG icon in the bundle root, or null
 
-        Entry(String bundleId, String label, File dir, boolean builtin, File icon) {
+        Entry(String bundleId, String label, File dir, String executable, boolean builtin, File icon) {
             this.bundleId = bundleId;
             this.label = label;
             this.dir = dir;
+            this.executable = executable;
             this.builtin = builtin;
             this.icon = icon;
+        }
+
+        /**
+         * This app's executable as a guest path ("/Applications/Clock.app/Clock"), for
+         * booting it as the one guest program (Kernel's app-only prototype), or null when
+         * the bundle is not inside `root` as given.
+         */
+        String guestExecutable(File root) {
+            try {
+                java.nio.file.Path base = root.toPath().toAbsolutePath().normalize();
+                java.nio.file.Path bundle = dir.toPath().toAbsolutePath().normalize();
+                if (!bundle.startsWith(base)) return null;
+                return "/" + base.relativize(bundle).toString().replace('\\', '/') + "/" + executable;
+            } catch (RuntimeException e) {
+                return null;
+            }
         }
     }
 
@@ -109,7 +127,7 @@ final class IosApps {
             String name = app.getName();
             label = name.substring(0, name.length() - ".app".length());
         }
-        return new Entry(id, label, app, builtin, icon(app));
+        return new Entry(id, label, app, exe, builtin, icon(app));
     }
 
     /** The bundle root's likeliest app icon: an AppIcon PNG over an Icon one, the largest of its kind. */
