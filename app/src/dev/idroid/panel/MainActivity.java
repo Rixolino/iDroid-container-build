@@ -449,10 +449,11 @@ public final class MainActivity extends Activity {
         // the same intent and bootedSlim() is true, so there is no loop.
         if ("true".equals(intent.getStringExtra(AppShortcut.EXTRA_SLIM))) {
             pendingApp = bundle;
+            final String target = bundle;
             final android.content.Context app = getApplicationContext();
             new Thread(() -> {
                 if (!Kernel.bootedSlim() && Kernel.panelAnswers(app)) Kernel.restartPhone(app);
-                else launchSlimApp(app, bundle);
+                else launchSlimApp(app, target);
             }, "slim boot").start();
             return;
         }
