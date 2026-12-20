@@ -55,11 +55,6 @@ public final class IosAppsTest {
         check(apps.get(2).bundleId.equals("com.apple.Preferences") && apps.get(2).builtin);
         check(apps.get(2).label.equals("Settings"));
         check(apps.get(2).icon != null && apps.get(2).icon.getName().startsWith("AppIcon"));
-        // App-only prototype paths: the guest executable of a built-in and of an IPA app.
-        check("/Applications/Preferences.app/Preferences".equals(apps.get(2).guestExecutable(root.toFile())));
-        check(("/private/var/containers/Bundle/Application/UUU/MyApp.app/MyApp")
-                .equals(apps.get(0).guestExecutable(root.toFile())));
-        check(apps.get(2).guestExecutable(new File("/elsewhere")) == null);
 
         check(IosApps.validBundleId("com.example.myapp"));
         check(!IosApps.validBundleId(""));

@@ -40,14 +40,11 @@ final class Kernel {
     private static volatile String activeMacPanelSpec;
     private static volatile File lastMacPanelFile;
     /**
-     * App-only prototype (Settings > Apps): a guest executable to boot instead of launchd
-     * for the next boot only (the app's own process as the one guest). Set by
-     * bootApplicationOnly, consumed by boot. Most GUI apps will miss the daemons launchd
-     * would have started (backboardd, containermanagerd, ...): that is what the prototype
-     * is there to find out, from ikernel.log on the device.
+     * Whether the running boot is slim (Settings > Apps): launchd with only the essential
+     * and Android-backed daemons (fwprep job -slim, applied by GuestFiles at each boot),
+     * no SpringBoard. Set by boot from the same preference GuestFiles reads.
      */
-    private static volatile String singleProgram;
-    private static volatile boolean bootedSingleProgram;  // the running boot is app-only
+    private static volatile boolean bootedSlim;
 
     private static Process process;  // the first ikernel process (launchd), if this app process started it
     private static VideoDecoderLink video;  // owned by this boot, not by an Activity
@@ -149,13 +146,6 @@ final class Kernel {
         new InstallJobs(home).discardPreviews();
         String panelSocket = PanelLink.socketPath(c).getPath();
         java.util.List<String> program = safe ? java.util.Collections.emptyList() : lines(new File(home, "ikernel.run"));
-        bootedSingleProgram = false;
-        if (!safe && singleProgram != null) {  // app-only prototype: this app's executable, no launchd
-            program = new java.util.ArrayList<>();
-            program.add(singleProgram);
-            singleProgram = null;
-            bootedSingleProgram = true;
-        }
         if (device == Device.PHONE && program.isEmpty() && panelEnabled(extra, panelSocket))
             boot.watchPhone(Setup.firstBoot(c));
         String ikernel = c.getApplicationInfo().nativeLibraryDir + "/libikernel.so";
@@ -191,6 +181,7 @@ final class Kernel {
         // Read once so a change during startup takes effect on the next boot.
         File root = new File(home, "root");
         android.content.SharedPreferences panelPrefs = c.getSharedPreferences("panel", Context.MODE_PRIVATE);
+        bootedSlim = !safe && device.ios() && panelPrefs.getBoolean(SettingsActivity.APPS_SLIM, false);
         boolean camera = device != Device.PHONE || !safe && panelPrefs.getBoolean(CameraLink.ENABLED, true);
         boolean sileoSetting = !safe && device == Device.PHONE
                 && panelPrefs.getBoolean(SileoBootstrap.ENABLED + device.model, false);
@@ -613,20 +604,9 @@ final class Kernel {
         return true;
     }
 
-    /** Whether the system now running was booted app-only (one guest program, no launchd). */
-    static boolean bootedSingleProgram() {
-        return bootedSingleProgram;
-    }
-
-    /**
-     * Boots `guestExe` as the one guest program instead of launchd (app-only prototype):
-     * ends whatever system runs and starts that boot. Off the main thread (switchTo waits
-     * for the old panel to go).
-     */
-    static synchronized void bootApplicationOnly(Context c, String guestExe) {
-        if (Device.current(c) != Device.PHONE || !hasFirmware(c)) return;
-        singleProgram = guestExe;
-        restartPhone(c);
+    /** Whether the system now running was booted slim (minimal daemon set, no SpringBoard). */
+    static boolean bootedSlim() {
+        return bootedSlim;
     }
 
     /** Restarts macOS with freshly resolved panel geometry when desktop settings change. */
@@ -839,8 +819,7 @@ final class Kernel {
 
     /** Powers the phone off: ends every guest process. */
     static synchronized void shutdown() {
-        singleProgram = null;
-        bootedSingleProgram = false;
+        bootedSlim = false;
         BackgroundService.stop();
         WifiLink.stop();
         ExitReport.finish();

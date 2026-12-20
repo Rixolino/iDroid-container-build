@@ -442,6 +442,12 @@ final class GuestFiles {
             java.util.List<String> command = new java.util.ArrayList<>(
                     java.util.Arrays.asList(fwprep.getPath(), "job", "-root", root.getPath()));
             if (packages) command.add("-packages");
+            // Slim mode (Settings > Apps): only the essential and Android-backed daemons
+            // keep launchd jobs; the cache stamp differs, so toggling re-prunes from .orig.
+            if (Device.current(c).ios()
+                    && c.getSharedPreferences("panel", android.content.Context.MODE_PRIVATE)
+                            .getBoolean(SettingsActivity.APPS_SLIM, false))
+                command.add("-slim");
             if (islandFill != null) {
                 command.add("-island-fill");
                 command.add(islandFill);

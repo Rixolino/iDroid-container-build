@@ -22,8 +22,8 @@ import android.os.Build;
 final class AppShortcut {
     static final String ACTION = "dev.idroid.panel.OPEN_APP";
     static final String EXTRA_BUNDLE = "bundle";
-    /** App-only prototype: the guest path of the one executable to boot instead of launchd. */
-    static final String EXTRA_GUEST_EXE = "guest_exe";
+    /** Slim mode: boot launchd with only the essential and Android-backed daemons, then open the app. */
+    static final String EXTRA_SLIM = "slim";
 
     private AppShortcut() { }
 
@@ -35,9 +35,9 @@ final class AppShortcut {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
     }
 
-    /** The app-only prototype's intent: boot `guestExe` as the one guest program (no launchd). */
-    static Intent launchAppOnlyIntent(Context c, String bundleId, String guestExe) {
-        return launchIntent(c, bundleId).putExtra(EXTRA_GUEST_EXE, guestExe);
+    /** The slim mode intent: minimal daemon set, then this bundle opened directly. */
+    static Intent launchSlimIntent(Context c, String bundleId) {
+        return launchIntent(c, bundleId).putExtra(EXTRA_SLIM, "true");
     }
 
     /** Whether this device's launcher accepts pinned shortcuts (Android 8+, with a launcher that answers). */

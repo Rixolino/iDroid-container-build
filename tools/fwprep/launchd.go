@@ -496,6 +496,54 @@ var launchdCoreKeepLabels = map[string]bool{
 	"dev.idroid.installd":                      true,
 }
 
+// Slim mode (fwprep job/data -slim, from the app's Apps toggle): launchd keeps only these
+// jobs — the core system daemons an app needs before anything else can answer, plus the ones
+// whose hardware Android supplies through iDroid's host links (display/input via backboardd,
+// audio and camera via mediaserverd, location via locationd, Wi-Fi/Bluetooth via wifid and
+// bluetoothd, battery/power via configd and powerd). SpringBoard is deliberately absent:
+// there is no Home Screen to boot into in slim mode; the app is opened directly instead.
+// iDroid's own jobs (dev.idroid.*) are added after pruning and always stay.
+var slimKeepLabels = map[string]bool{
+	"com.apple.backboardd":                     true,
+	"com.apple.runningboardd":                  true,
+	"com.apple.logd":                           true,
+	"com.apple.syslogd":                        true,
+	"com.apple.UserEventAgent-System":          true,
+	"com.apple.containermanagerd":              true,
+	"com.apple.configd":                        true,
+	"com.apple.distnoted.xpc.daemon":           true,
+	"com.apple.fseventsd":                      true,
+	"com.apple.mobile.keybagd":                 true,
+	"com.apple.mobile.usermanagerd":            true,
+	"com.apple.MobileFileIntegrity":            true,
+	"com.apple.powerd":                         true,
+	"com.apple.powerexceptionsd":               true,
+	"com.apple.timed":                          true,
+	"com.apple.dhcp6d":                         true,
+	"com.apple.securityd":                      true,
+	"com.apple.tccd":                           true,
+	"com.apple.trustd":                         true,
+	"com.apple.notifyd":                        true,
+	"com.apple.cfprefsd.xpc.daemon.system":     true,
+	"com.apple.lsd":                            true,
+	"com.apple.mDNSResponder.reloaded":         true,
+	"com.apple.audiomxd":                       true,
+	"com.apple.mediaserverd":                   true,
+	"com.apple.pluginkit.pkd":                  true,
+	"com.apple.fontservicesd":                  true,
+	"com.apple.filesystems.apfs_iosd":          true,
+	"com.apple.bluetoothd":                     true,
+	"com.apple.wifid":                          true,
+	"com.apple.WirelessRadioManager":           true,
+	"com.apple.PerfPowerServices":              true,
+	"com.apple.seld":                           true,
+	"com.apple.aonsensed":                      true,
+	"com.apple.locationd":                      true,
+	"com.apple.usernotificationsd":             true,
+	"com.apple.mobileactivationd":              true,
+	"com.apple.coreauthd":                      true,
+}
+
 const launchdCacheSumFile = ".launchd.sha256"
 
 func launchdChecksum(raw []byte) string {
@@ -569,11 +617,21 @@ func hasAppCryptex(root string) bool {
 	return err == nil
 }
 
-func launchdPruneStamp(root string) string {
+func launchdPruneStamp(root string) string { return launchdPruneStampMode(root, false) }
+
+// The stamp names the mode too: toggling slim re-prunes from .orig (and back), it never
+// prunes an already-pruned cache in place.
+func launchdPruneStampMode(root string, slim bool) string {
+	var stamp string
 	if !isWatch(root) && !hasAppCryptex(root) {
-		return strings.TrimSuffix(launchdPruneVersion, "\n") + "-noapp\n"
+		stamp = strings.TrimSuffix(launchdPruneVersion, "\n") + "-noapp"
+	} else {
+		stamp = strings.TrimSuffix(launchdPruneVersion, "\n")
 	}
-	return launchdPruneVersion
+	if slim && !isWatch(root) {
+		stamp += "-slim"
+	}
+	return stamp + "\n"
 }
 
 func jobProgram(job map[string]any) string {
@@ -600,7 +658,9 @@ func jobProgram(job map[string]any) string {
 // removed from LaunchDaemons (so launchd never registers their MachServices or spawns them
 // on demand), and other daemons lose eager RunAtLoad/KeepAlive and normally LaunchEvents
 // while keeping their MachServices intact so they still launch on demand.
-func pruneLaunchdCache(root string) error {
+func pruneLaunchdCache(root string) error { return pruneLaunchdCacheMode(root, false) }
+
+func pruneLaunchdCacheMode(root string, slim bool) error {
 	xpcDir := filepath.Join(root, "System/Library/xpc")
 	cachePath := filepath.Join(xpcDir, "launchd.plist")
 	origPath := cachePath + ".orig"
@@ -618,8 +678,9 @@ func pruneLaunchdCache(root string) error {
 		return fmt.Errorf("read .launchd.pruned: %w", stampErr)
 	}
 	watch := isWatch(root)
+	slim = slim && !watch
 	appCryptex := watch || hasAppCryptex(root)
-	wantStamp := launchdPruneStamp(root)
+	wantStamp := launchdPruneStampMode(root, slim)
 	current := stampErr == nil && string(stamp) == wantStamp
 	if origErr == nil {
 		if current {
@@ -667,7 +728,7 @@ func pruneLaunchdCache(root string) error {
 		return origErr
 	}
 
-	pruneLaunchdDocWith(doc, watch, appCryptex)
+	pruneLaunchdDocWith(doc, watch, appCryptex, slim)
 	if jobs, ok := doc["LaunchDaemons"].(map[string]any); origErr == nil && !watch && (!ok || !hasNativeJobs(jobs)) {
 		return fmt.Errorf("launchd.plist.orig has no usable LaunchDaemons after pruning; restore the matching firmware's original and retry")
 	}
@@ -756,11 +817,12 @@ func disabledLabels(watch bool) []string {
 	return append(out, accountServiceLabels...)
 }
 
-func pruneLaunchdDoc(doc map[string]any) { pruneLaunchdDocWith(doc, false, true) }
+func pruneLaunchdDoc(doc map[string]any) { pruneLaunchdDocWith(doc, false, true, false) }
 
-func pruneLaunchdDocFor(doc map[string]any, watch bool) { pruneLaunchdDocWith(doc, watch, true) }
+func pruneLaunchdDocFor(doc map[string]any, watch bool) { pruneLaunchdDocWith(doc, watch, true, false) }
 
-func pruneLaunchdDocWith(doc map[string]any, watch, appCryptex bool) {
+func pruneLaunchdDocWith(doc map[string]any, watch, appCryptex bool, slim ...bool) {
+	slimMode := len(slim) > 0 && slim[0] && !watch
 	if lds, ok := doc["LaunchDaemons"].(map[string]any); ok {
 		disabled := map[string]bool{}
 		for _, l := range disabledLabels(watch) {
@@ -776,6 +838,13 @@ func pruneLaunchdDocWith(doc map[string]any, watch, appCryptex bool) {
 				continue
 			}
 			if disabled[label] || (!watch && !appCryptex && strings.HasPrefix(jobProgram(job), appCryptexPrefix)) {
+				delete(lds, key)
+				continue
+			}
+			// Slim: only the essential and Android-backed daemons keep a job at all
+			// (slimKeepLabels); every other daemon is removed, not merely deferred.
+			// iDroid's own jobs are not in this table yet (ownJobs adds them after).
+			if slimMode && !slimKeepLabels[label] {
 				delete(lds, key)
 				continue
 			}
@@ -801,6 +870,11 @@ func pruneLaunchdDocWith(doc map[string]any, watch, appCryptex bool) {
 	if appex, ok := doc["AppExtensions"].(map[string]any); ok {
 		for _, key := range launchdDisabledAppExtensions {
 			delete(appex, key)
+		}
+		if slimMode { // no widgets/posters in slim mode: no AppExtension jobs at all
+			for key := range appex {
+				delete(appex, key)
+			}
 		}
 	}
 }
@@ -946,6 +1020,7 @@ func jobCmd(args []string) (result error) {
 	fl := flag.NewFlagSet("job", flag.ExitOnError)
 	root := fl.String("root", "", "the root")
 	packages := fl.Bool("packages", false, "register the launch daemons of the rootless bootstrap's packages")
+	slim := fl.Bool("slim", false, "keep only the essential and Android-backed launch daemons (no SpringBoard)")
 	islandFill := fl.String("island-fill", "", "yes or no: draw the idle Dynamic Island pill in SpringBoard; empty: leave it")
 	fl.Parse(args)
 	if *root == "" || fl.NArg() != 0 {
@@ -1033,7 +1108,7 @@ func jobCmd(args []string) (result error) {
 	stageErr := stageSystemApps(*root)
 	jobErr := disableDaemonsBut(filepath.Join(*root, "private/var/db/com.apple.xpc.launchd"), isWatch(*root), restored)
 	if jobErr == nil {
-		jobErr = pruneLaunchdCache(*root)
+		jobErr = pruneLaunchdCacheMode(*root, *slim)
 	}
 	if errors.Is(stageErr, errLaunchIndex) {
 		indexErr := stageErr

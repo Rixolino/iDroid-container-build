@@ -50,8 +50,8 @@ public final class SettingsActivity extends Activity {
     /** The launcher shortcut's opening of the Apps page (res/xml/shortcuts.xml). */
     static final String APPS_ACTION = "dev.idroid.panel.APPS";
 
-    /** The app-only prototype's toggle, in the "panel" preferences (Apps page). */
-    static final String APPS_APP_ONLY = "app-only";
+    /** Slim mode's toggle, in the "panel" preferences (Apps page): fwprep job -slim. */
+    static final String APPS_SLIM = "slim";
 
     private Ui ui;
     private int WHITE, GREY, GREEN, RED;  // the palette (Ui), under the names the code reads
@@ -1617,11 +1617,12 @@ public final class SettingsActivity extends Activity {
         row(g, getString(R.string.folder_title), getString(R.string.folder_detail),
                 v -> AndroidFolder.choose(this, current));
         if (current.ios()) {
-            // App-only prototype: opening an app boots its executable alone (no launchd).
+            // Slim mode: opening an app boots iOS with only the essential and
+            // Android-backed daemons, straight into the app (no SpringBoard).
             android.content.SharedPreferences panel = getSharedPreferences("panel", MODE_PRIVATE);
-            ui.switchRow(g, getString(R.string.apps_app_only), getString(R.string.apps_app_only_detail),
-                    panel.getBoolean(APPS_APP_ONLY, false),
-                    (button, checked) -> panel.edit().putBoolean(APPS_APP_ONLY, checked).apply());
+            ui.switchRow(g, getString(R.string.apps_slim), getString(R.string.apps_slim_detail),
+                    panel.getBoolean(APPS_SLIM, false),
+                    (button, checked) -> panel.edit().putBoolean(APPS_SLIM, checked).apply());
         }
         containerApps(current);
     }
@@ -1678,12 +1679,10 @@ public final class SettingsActivity extends Activity {
         } catch (IOException ex) {
             android.util.Log.w("iDroid", "Cannot instantiate " + e.bundleId, ex);
         }
-        // App-only prototype on: boot the app's executable alone instead of opening it in
-        // the full system (experimental: the missing system daemons show up in ikernel.log).
-        String guestExe = getSharedPreferences("panel", MODE_PRIVATE).getBoolean(APPS_APP_ONLY, false)
-                ? e.guestExecutable(new java.io.File(Kernel.home(this), "root")) : null;
-        startActivity(guestExe != null
-                ? AppShortcut.launchAppOnlyIntent(this, e.bundleId, guestExe)
+        // Slim on: minimal daemon set (Android-backed), straight into the app.
+        boolean slim = getSharedPreferences("panel", MODE_PRIVATE).getBoolean(APPS_SLIM, false);
+        startActivity(slim
+                ? AppShortcut.launchSlimIntent(this, e.bundleId)
                 : AppShortcut.launchIntent(this, e.bundleId));
     }
 

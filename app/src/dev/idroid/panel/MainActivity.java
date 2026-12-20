@@ -441,24 +441,44 @@ public final class MainActivity extends Activity {
                 && intent.getData().getPathSegments().size() > 0)
             bundle = intent.getData().getPathSegments().get(0);
         if (!IosApps.validBundleId(bundle)) return;
-        // App-only prototype (Settings > Apps toggle): boot this app's executable as the
-        // one guest program, no launchd. Off the main thread: ending the running system
-        // and waiting for its panel takes seconds.
-        String guestExe = intent.getStringExtra(AppShortcut.EXTRA_GUEST_EXE);
-        if (guestExe != null && guestExe.startsWith("/") && !guestExe.contains("..")) {
+        // Slim mode (Settings > Apps toggle): launchd with only the essential and
+        // Android-backed daemons, no SpringBoard — so there is no home-ready to wait
+        // for; the app is opened by retrying the daemon's launch command instead. A
+        // running non-slim system is restarted first (GuestFiles applies -slim to the
+        // job cache on that boot); after the restart this activity is recreated with
+        // the same intent and bootedSlim() is true, so there is no loop.
+        if ("true".equals(intent.getStringExtra(AppShortcut.EXTRA_SLIM))) {
+            pendingApp = bundle;
             final android.content.Context app = getApplicationContext();
-            new Thread(() -> Kernel.bootApplicationOnly(app, guestExe), "app-only boot").start();
+            new Thread(() -> {
+                if (!Kernel.bootedSlim() && Kernel.panelAnswers(app)) Kernel.restartPhone(app);
+                else launchSlimApp(app, bundle);
+            }, "slim boot").start();
             return;
         }
         pendingApp = bundle;
-        // Coming from an app-only boot: a normal open wants the whole system back first
+        // Coming from a slim boot: a normal open wants the whole system back first
         // (the restart recreates this activity, which asks again with the same intent).
-        if (Kernel.bootedSingleProgram()) {
+        if (Kernel.bootedSlim()) {
             final android.content.Context app = getApplicationContext();
-            new Thread(() -> Kernel.restartPhone(app), "app-only restore").start();
+            new Thread(() -> Kernel.restartPhone(app), "slim restore").start();
             return;
         }
         launchPendingApp();
+    }
+
+    /**
+     * Slim launch: retry Installer.openApp until the guest installer accepts it a few
+     * times (backboardd/FrontBoard may not be up on the first tries). No home-ready in
+     * slim mode: SpringBoard never runs to send it.
+     */
+    private void launchSlimApp(android.content.Context app, String bundle) {
+        int sent = 0;
+        for (int i = 0; i < 90 && !isDestroyed() && bundle.equals(pendingApp); i++) {
+            if (Installer.openApp(app, bundle) && ++sent >= 3) break;
+            try { Thread.sleep(2000); } catch (InterruptedException e) { return; }
+        }
+        if (bundle.equals(pendingApp)) pendingApp = null;
     }
 
     /** Opens the remembered bundle in iOS when SpringBoard is up; retries while its daemon picks up the FIFO. */
