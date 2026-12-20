@@ -737,19 +737,8 @@ public final class SetupActivity extends Activity {
         String total = Setup.bytes(FirmwareDownload.total(this));
         Device device = Device.current(this);
         text(body, getString(R.string.firmware_body, device.version, device.build, device.name, total, device.system), 16, WHITE);
-        if (device.ios()) {
-            // Minimal version: the same download, but the install extracts only the
-            // files a boot for one app needs (fwprep install -slim, read by
-            // FirmwareInstall from this preference) and boots with the minimal,
-            // Android-backed daemon set. The full system can be installed again any
-            // time by turning this off and deleting the system in Settings.
-            android.content.SharedPreferences panel = getSharedPreferences("panel", MODE_PRIVATE);
-            LinearLayout slimCard = ui.card(body, null);
-            ui.switchRow(slimCard, getString(R.string.firmware_slim), getString(R.string.firmware_slim_detail),
-                    panel.getBoolean(SettingsActivity.APPS_SLIM, false),
-                    (button, checked) -> panel.edit().putBoolean(SettingsActivity.APPS_SLIM, checked).apply());
-        }
         offerCleanup();
+        if (device.ios()) minimalChoice(device);
         if (DownloadService.localRunning()) {
             text(body, getString(R.string.local_install), 15, WHITE);
             progress = ui.progress(body, dp(20));
@@ -829,6 +818,35 @@ public final class SetupActivity extends Activity {
         }
         // Whatever the room: where it is too little, this is what frees it.
         if (started) button(body, getString(R.string.firmware_cancel), v -> cancelDownload());
+    }
+
+    /**
+     * Full or minimal install, chosen before the download: what will be downloaded (the
+     * firmware's members, with their sizes) and what of it lands on this device. Minimal
+     * downloads the same members — the shared cache and the frameworks live in them — but
+     * installs only the files a boot for one app needs (fwprep install -slim, guided by
+     * the same slim preference the boot and Apps screen use), with no built-in apps and
+     * no App cryptex: the installed root is the smaller for it.
+     */
+    private void minimalChoice(Device device) {
+        android.content.SharedPreferences panel = getSharedPreferences("panel", MODE_PRIVATE);
+        boolean minimal = panel.getBoolean(SettingsActivity.APPS_SLIM, false);
+        LinearLayout choice = ui.card(body, getString(R.string.firmware_choice_card));
+        ui.switchRow(choice, getString(R.string.firmware_minimal), getString(R.string.firmware_minimal_detail),
+                minimal, (button, checked) -> {
+                    panel.edit().putBoolean(SettingsActivity.APPS_SLIM, checked).apply();
+                    render();
+                });
+        LinearLayout downloads = ui.card(body, getString(R.string.firmware_downloads_card));
+        for (int i = 0; i < device.members.length; i++) {
+            String member = device.members[i];
+            ui.row(downloads, member.substring(member.lastIndexOf('/') + 1),
+                    Setup.bytes(device.sizes[i]), null);
+        }
+        ui.row(downloads, getString(R.string.firmware_download_total),
+                Setup.bytes(FirmwareDownload.total(this)), null);
+        text(body, getString(minimal ? R.string.firmware_minimal_installs : R.string.firmware_full_installs,
+                Setup.bytes(device.storageNeeded)), 14, GREY);
     }
 
     /**

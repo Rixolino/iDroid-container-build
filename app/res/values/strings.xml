@@ -188,10 +188,15 @@
     <string name="apps_screen_detail">Every iOS app in this device, integrated and installed. Opening one boots iOS straight into it; adding it to the home screen makes it launch like an Android app.</string>
     <string name="apps_no_firmware">Set up iOS first: no firmware is installed on this device yet.</string>
     <string name="apps_loading">Reading the apps…</string>
+    <string name="firmware_choice_card">Version to install</string>
+    <string name="firmware_minimal">Minimal (one app at a time)</string>
+    <string name="firmware_minimal_detail">The download is the same; on this device only the files a boot for one app needs are installed, and slim boot runs.</string>
+    <string name="firmware_downloads_card">What will be downloaded</string>
+    <string name="firmware_download_total">Total to download</string>
+    <string name="firmware_full_installs">Full install: everything, built-in apps included — about %1$s on this device.</string>
+    <string name="firmware_minimal_installs">Minimal install: shared cache, frameworks and the minimal daemons only — no built-in apps, no App cryptex. The shared cache is the largest part and stays either way.</string>
     <string name="apps_slim">Slim mode: app only, minimal services</string>
     <string name="apps_slim_open">Open (slim mode)</string>
-    <string name="firmware_slim">Minimal version</string>
-    <string name="firmware_slim_detail">Same download, but the install keeps only the files needed to boot and run apps (shared cache, frameworks, minimal services) — no built-in apps or full desktop system. experimental</string>
     <string name="apps_slim_detail">Boots iOS with only the essential daemons and the ones backed by Android hardware (screen, audio, camera, location, Wi-Fi, Bluetooth, battery, sensors), then opens the app directly — no Home Screen. Apps that need a missing service fail; their log says which.</string>
 
     <string name="pad_zoom_guest">Use two fingers in iPadOS</string>
