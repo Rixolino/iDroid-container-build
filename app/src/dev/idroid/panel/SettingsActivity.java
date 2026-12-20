@@ -1606,8 +1606,6 @@ public final class SettingsActivity extends Activity {
                     v -> MacApps.downloads(this));
             return;
         }
-        row(g, getString(R.string.apps_open_screen), getString(R.string.apps_open_screen_detail),
-                v -> startActivity(new Intent(this, AppsActivity.class)));
         row(g, getString(R.string.ipa_pick), getString(R.string.ipa_pick_detail, current.system),
                 v -> InstallActivity.pick(this));
         row(g, getString(R.string.ipa_history), getString(R.string.ipa_history_detail),
@@ -1618,6 +1616,8 @@ public final class SettingsActivity extends Activity {
             row(g, getString(R.string.clip_title), getString(R.string.clip_detail), v -> GuestClipboard.menu(this));
         row(g, getString(R.string.folder_title), getString(R.string.folder_detail),
                 v -> AndroidFolder.choose(this, current));
+        row(g, getString(R.string.apps_shortcut), getString(R.string.apps_screen_detail),
+                v -> AppsActivity.open(this));
         if (current.ios()) {
             // Slim mode: opening an app boots iOS with only the essential and
             // Android-backed daemons, straight into the app (no SpringBoard).
@@ -1684,8 +1684,8 @@ public final class SettingsActivity extends Activity {
         // Slim on: minimal daemon set (Android-backed), straight into the app.
         boolean slim = getSharedPreferences("panel", MODE_PRIVATE).getBoolean(APPS_SLIM, false);
         startActivity(slim
-                ? AppShortcut.launchSlimIntent(this, e)
-                : AppShortcut.instanceIntent(this, e));
+                ? AppShortcut.launchSlimIntent(this, e.bundleId)
+                : AppShortcut.launchIntent(this, e.bundleId));
     }
 
     private void hardware() {

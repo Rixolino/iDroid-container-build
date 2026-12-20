@@ -109,10 +109,64 @@ func installEntries(system bool, cacheDir string) entryFilter {
 	}
 }
 
+// slimKeepEntry decides which entries of a volume a slim install extracts: only what
+// ikernel needs to boot a program and run one app — the dyld shared cache and its
+// directory, the framework bundles, CoreServices (SystemVersion, launchd's job cache
+// under xpc), the launch daemon/agent tables, sandbox profiles, fonts, the runtime
+// libraries and libexec daemons under usr, and the Data skeleton under private/var.
+// Everything Apple ships beyond that (the built-in apps, personalization assets, the
+// preference bundles UI, ...) is not extracted at all. Nothing extracted is modified:
+// the cache patching afterwards is the same one a full install does.
+func slimKeepEntry(dir, name string) bool {
+	switch dir {
+	case "":
+		switch name {
+		case "System", "usr", "Library", "private", "etc", "bin", "sbin", "var":
+			return true
+		}
+		return false
+	case "System":
+		return name == "Library" || name == "Cryptexes"
+	case "System/Library":
+		switch name {
+		case "Caches", "CoreServices", "Frameworks", "PrivateFrameworks", "xpc",
+			"LaunchDaemons", "LaunchAgents", "Sandbox", "Fonts":
+			return true
+		}
+		return false
+	case "System/Library/Caches":
+		return name == "com.apple.dyld"
+	case "usr":
+		switch name {
+		case "lib", "libexec", "share":
+			return true
+		}
+		return false
+	case "private":
+		return name == "var"
+	case "Library":
+		return name == "Apple"
+	}
+	return true
+}
+
+func slimEntryFilter(base entryFilter) entryFilter {
+	return func(dir string, entries []apfs.Entry) []apfs.Entry {
+		entries = base(dir, entries)
+		return slices.DeleteFunc(entries, func(e apfs.Entry) bool {
+			return !slimKeepEntry(dir, e.Name)
+		})
+	}
+}
+
 // Rebase and rewrite each subcache while its pages are still hot. Waiting for the
 // entire volume to be written can cost a second read of several GB on a phone.
-func installOptions(dest string, system bool, cacheDir string) extractOptions {
-	opts := extractOptions{filter: installEntries(system, cacheDir)}
+func installOptions(dest string, system bool, cacheDir string, slim bool) extractOptions {
+	filter := installEntries(system, cacheDir)
+	if slim {
+		filter = slimEntryFilter(filter)
+	}
+	opts := extractOptions{filter: filter}
 	if cacheDir != "" {
 		prefix := filepath.Join(dest, cacheDir) + "/"
 		host := HostOptions()
@@ -136,6 +190,7 @@ func install(args []string) error {
 	local := fl.Bool("local-ipsw", false, "read a seekable IPSW on stdin or a passed descriptor")
 	socket := fl.String("local-ipsw-socket", "", "private Unix socket for IPSW descriptor")
 	keep := fl.Bool("keep", false, "keep the images afterwards")
+	slim := fl.Bool("slim", false, "install only the files ikernel needs to boot one app (no built-in apps, no App cryptex)")
 	device := fl.String("device", phoneDevice, "the device the firmware is for")
 	fl.Parse(args)
 	if *firmware == "" || *root == "" || *ikernel == "" {
@@ -144,6 +199,9 @@ func install(args []string) error {
 	fw, ok := firmwares[*device]
 	if !ok {
 		return fmt.Errorf("no firmware known for %s", *device)
+	}
+	if *slim && (fw.cryptexImage == "" || *device == macDevice) {
+		return fmt.Errorf("slim install is for the iPhone and iPad firmware (the phone's layout)")
 	}
 	img := func(name string) string { return filepath.Join(*firmware, name) }
 	open := func(name string) (*image, error) { return openImage(img(name)) }
@@ -216,7 +274,7 @@ func install(args []string) error {
 	if fw.cryptexImage == "" {
 		systemCache = iosCacheDir
 	}
-	err = extract(im, "", *root, installOptions(*root, true, systemCache), progressBytes)
+	err = extract(im, "", *root, installOptions(*root, true, systemCache, *slim), progressBytes)
 	im.Close()
 	if err != nil {
 		return fmt.Errorf("system volume: %w", err)
@@ -237,7 +295,7 @@ func install(args []string) error {
 			cryptexRoot = filepath.Join(*root, "System/Volumes/Preboot/Cryptexes/OS")
 			cryptexCache = macCacheDir
 		}
-		err = extract(im, "", cryptexRoot, installOptions(cryptexRoot, false, cryptexCache), progressBytes)
+		err = extract(im, "", cryptexRoot, installOptions(cryptexRoot, false, cryptexCache, *slim), progressBytes)
 		im.Close()
 		if err != nil {
 			return fmt.Errorf("OS cryptex: %w", err)
@@ -255,7 +313,9 @@ func install(args []string) error {
 				}
 			}
 		}
-		if fw.appCryptexImage != "" {
+		// Slim skips the App cryptex: its daemons are not in the slim set, and the job
+		// prune already omits jobs backed by it when it is absent.
+		if fw.appCryptexImage != "" && !*slim {
 			im, err = open(fw.appCryptexImage)
 			if err != nil {
 				return err
@@ -313,7 +373,7 @@ func install(args []string) error {
 			return fmt.Errorf("macOS data volume: %w", err)
 		}
 	} else {
-		if err := prepareData(*root, *ikernel, false, "no", false); err != nil {
+		if err := prepareData(*root, *ikernel, false, "no", *slim); err != nil {
 			return fmt.Errorf("data volume: %w", err)
 		}
 	}

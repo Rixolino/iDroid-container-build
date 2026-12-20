@@ -185,10 +185,9 @@
     <string name="apps_shortcut">iOS apps</string>
     <string name="apps_pin_failed">This launcher did not add the shortcut.</string>
     <string name="apps_instantiate_failed">Cannot create this app\'s container.</string>
-    <string name="apps_open_screen">iOS apps screen</string>
-    <string name="apps_open_screen_detail">Every iOS app as its own Android instance; opening the screen starts nothing.</string>
-    <string name="apps_loading">Reading the iOS apps…</string>
-    <string name="apps_slim_open">Open slim (minimal runtime)</string>
+    <string name="apps_screen_detail">Every iOS app in this device, integrated and installed. Opening one boots iOS straight into it; adding it to the home screen makes it launch like an Android app.</string>
+    <string name="apps_no_firmware">Set up iOS first: no firmware is installed on this device yet.</string>
+    <string name="apps_loading">Reading the apps…</string>
     <string name="apps_slim">Slim mode: app only, minimal services</string>
     <string name="apps_slim_detail">Boots iOS with only the essential daemons and the ones backed by Android hardware (screen, audio, camera, location, Wi-Fi, Bluetooth, battery, sensors), then opens the app directly — no Home Screen. Apps that need a missing service fail; their log says which.</string>
 

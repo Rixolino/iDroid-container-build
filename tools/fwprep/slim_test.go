@@ -47,3 +47,37 @@ func TestSlimPruneKeepsAndroidBackedOnly(t *testing.T) {
 		t.Fatalf("slim stamp = %q", got)
 	}
 }
+
+// The slim install filter keeps the runtime a booted app needs and drops the rest of
+// the firmware (built-in apps first).
+func TestSlimKeepEntry(t *testing.T) {
+	keep := [][2]string{
+		{"", "System"}, {"", "usr"}, {"", "private"},
+		{"System", "Library"}, {"System", "Cryptexes"},
+		{"System/Library", "Frameworks"}, {"System/Library", "PrivateFrameworks"},
+		{"System/Library", "CoreServices"}, {"System/Library", "xpc"},
+		{"System/Library", "LaunchDaemons"}, {"System/Library", "Sandbox"},
+		{"System/Library/Caches", "com.apple.dyld"},
+		{"usr", "libexec"}, {"usr", "lib"}, {"private", "var"}, {"Library", "Apple"},
+		{"System/Library/Frameworks", "Foundation.framework"},
+	}
+	for _, tc := range keep {
+		if !slimKeepEntry(tc[0], tc[1]) {
+			t.Fatalf("slim dropped %s/%s", tc[0], tc[1])
+		}
+	}
+	drop := [][2]string{
+		{"", "Applications"},
+		{"System", "Applications"},
+		{"System/Library", "Personalization"},
+		{"System/Library", "PreferenceBundles"},
+		{"System/Library/Caches", "com.apple.Spotlight"},
+		{"usr", "local"},
+		{"private", "preboot"},
+	}
+	for _, tc := range drop {
+		if slimKeepEntry(tc[0], tc[1]) {
+			t.Fatalf("slim kept %s/%s", tc[0], tc[1])
+		}
+	}
+}

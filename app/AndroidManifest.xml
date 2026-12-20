@@ -87,8 +87,8 @@
             android:exported="false"
             android:theme="@style/Theme.Idroid"
             android:screenOrientation="portrait" />
-        <!-- The iOS apps screen (shortcuts.xml): its own task, reads the catalog from the
-             bundles only — opening it boots nothing. -->
+        <!-- The iOS apps container screen: lists the guest's apps without booting iOS.
+             Its own task, like Settings'. -->
         <activity
             android:name=".AppsActivity"
             android:exported="false"

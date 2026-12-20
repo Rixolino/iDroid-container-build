@@ -24,9 +24,6 @@ final class AppShortcut {
     static final String EXTRA_BUNDLE = "bundle";
     /** Slim mode: boot launchd with only the essential and Android-backed daemons, then open the app. */
     static final String EXTRA_SLIM = "slim";
-    /** The instance's display name and icon file, for its Android task description. */
-    static final String EXTRA_LABEL = "label";
-    static final String EXTRA_ICON = "icon";
 
     private AppShortcut() { }
 
@@ -38,28 +35,9 @@ final class AppShortcut {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
     }
 
-    /**
-     * One app as a separate Android instance: its own task (NEW_DOCUMENT on its
-     * idroid://app/<bundleId> URI, so recents shows one entry per app instance), with
-     * its name and icon carried for the task description MainActivity sets.
-     */
-    static Intent instanceIntent(Context c, IosApps.Entry e) {
-        Intent intent = launchIntent(c, e.bundleId);
-        intent.setData(android.net.Uri.parse("idroid://app/" + e.bundleId));
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT);
-        intent.putExtra(EXTRA_LABEL, e.label);
-        if (e.icon != null) intent.putExtra(EXTRA_ICON, e.icon.getPath());
-        return intent;
-    }
-
     /** The slim mode intent: minimal daemon set, then this bundle opened directly. */
     static Intent launchSlimIntent(Context c, String bundleId) {
         return launchIntent(c, bundleId).putExtra(EXTRA_SLIM, "true");
-    }
-
-    /** The slim mode instance intent. */
-    static Intent launchSlimIntent(Context c, IosApps.Entry e) {
-        return instanceIntent(c, e).putExtra(EXTRA_SLIM, "true");
     }
 
     /** Whether this device's launcher accepts pinned shortcuts (Android 8+, with a launcher that answers). */
@@ -92,7 +70,7 @@ final class AppShortcut {
                 .setShortLabel(e.label)
                 .setLongLabel(e.label)
                 .setIcon(icon)
-                .setIntent(instanceIntent(c, e))
+                .setIntent(launchIntent(c, e.bundleId))
                 .build();
         return manager.requestPinShortcut(info, null);
     }
