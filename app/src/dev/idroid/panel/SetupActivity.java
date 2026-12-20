@@ -838,8 +838,10 @@ public final class SetupActivity extends Activity {
                     render();
                 });
         LinearLayout downloads = ui.card(body, getString(R.string.firmware_downloads_card));
+        String appCryptex = device.appCryptex();
         for (int i = 0; i < device.members.length; i++) {
             String member = device.members[i];
+            if (minimal && member.equals(appCryptex)) continue;  // minimal does not fetch it
             ui.row(downloads, member.substring(member.lastIndexOf('/') + 1),
                     Setup.bytes(device.sizes[i]), null);
         }
