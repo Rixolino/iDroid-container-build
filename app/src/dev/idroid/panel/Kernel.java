@@ -146,7 +146,12 @@ final class Kernel {
         new InstallJobs(home).discardPreviews();
         String panelSocket = PanelLink.socketPath(c).getPath();
         java.util.List<String> program = safe ? java.util.Collections.emptyList() : lines(new File(home, "ikernel.run"));
-        if (device == Device.PHONE && program.isEmpty() && panelEnabled(extra, panelSocket))
+        // Slim is known before the boot help is armed: no SpringBoard means no
+        // home-ready ever, so the waiting-for-Home help and its restart must not run.
+        bootedSlim = !safe && device.ios()
+                && c.getSharedPreferences("panel", Context.MODE_PRIVATE)
+                        .getBoolean(SettingsActivity.APPS_SLIM, false);
+        if (device == Device.PHONE && program.isEmpty() && panelEnabled(extra, panelSocket) && !bootedSlim)
             boot.watchPhone(Setup.firstBoot(c));
         String ikernel = c.getApplicationInfo().nativeLibraryDir + "/libikernel.so";
         java.util.List<String> cmd = new java.util.ArrayList<>();
@@ -595,7 +600,7 @@ final class Kernel {
     /** Recheck the confirmed boot under the switch lock. The Home signal can beat its observer. */
     static synchronized boolean restartWaitingPhone(Context c, BootStats expected) {
         if (expected == null || expected != stats || process == null || process != expected.child
-                || Device.current(c) != Device.PHONE || !hasFirmware(c)) return false;
+                || Device.current(c) != Device.PHONE || !hasFirmware(c) || bootedSlim) return false;
         String report = BootDiagnostics.summary(c, expected);
         if (expected.waiting(android.os.SystemClock.elapsedRealtime()) == null || HomeReady.isSince(c, 0))
             return false;

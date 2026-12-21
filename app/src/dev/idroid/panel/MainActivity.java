@@ -401,6 +401,16 @@ public final class MainActivity extends Activity {
         if (!watch) Installer.recover(this);
         if (savedInstanceState == null) Installer.handle(this, getIntent());  // IPA files (InstallActivity)
         handleOpenApp(getIntent());  // a container instance's shortcut or idroid://app/<id> link
+        // Slim with no app asked for (launcher icon, end of setup): there is no Home
+        // Screen to land on, so the apps screen comes to the front instead; the slim
+        // system keeps booting underneath for the app the user picks there.
+        if (savedInstanceState == null && Device.current(this).ios()
+                && getSharedPreferences("panel", MODE_PRIVATE).getBoolean(SettingsActivity.APPS_SLIM, false)) {
+            android.content.Intent intent = getIntent();
+            boolean opensApp = intent != null && (intent.getStringExtra(AppShortcut.EXTRA_BUNDLE) != null
+                    || intent.getData() != null);
+            if (!opensApp) AppsActivity.open(this);
+        }
         if (device == Device.PHONE) {
             quickActions = new GuestQuickActions(this, panel);
             bootHelp = new BootHelp(this);
