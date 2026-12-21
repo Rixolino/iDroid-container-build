@@ -602,7 +602,9 @@ jobs:
           timeout 30 "$IDROID_LOCAL_DIR/ikernel" --root "$SLIM_ROOT" \
             --scratch "$IDROID_LOCAL_DIR/asl-clean-scratch" --panel-port 0 \
             /bin/rm -rf /private/var/log/asl /private/var/log/asl.db \
-            /private/var/db/diagnostics /Library/Logs/asl 2>&1 | tail -5 || true
+            /private/var/db/diagnostics /Library/Logs/asl \
+            /private/var/db/com.apple.xpc.launchd 2>&1 | tail -5 || true
+          rm -rf "$SLIM_ROOT/private/var/db/com.apple.xpc.launchd"
           mkdir -p "$SLIM_SCRATCH"
           "$IDROID_LOCAL_DIR/ikernel" --root "$SLIM_ROOT" --scratch "$SLIM_SCRATCH" \
             --panel-port 0 /sbin/launchd > "$RUNNER_TEMP/slim-boot.log" 2>&1 &
