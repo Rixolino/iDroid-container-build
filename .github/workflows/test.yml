@@ -589,10 +589,14 @@ jobs:
           # The app's executable alone, no launchd: dyld loads the frameworks from the
           # shared cache in-process. A GUI app will likely die at the first missing
           # service (backboardd, sandboxd, ...): this step's log is the evidence of
-          # which one, so it never fails the job.
+          # which one, so it never fails the job. Maps first (the app seen trapping on
+          # device), Preferences as the fallback path if it is not in this root.
+          APP=$(find "$IDROID_LOCAL_DIR/root" -path '*.app/Maps' -type f | head -1)
+          if [ -n "$APP" ]; then APP=${APP#"$IDROID_LOCAL_DIR/root"}; else APP=/Applications/Preferences.app/Preferences; fi
+          echo "frameworks-only app: $APP"
           timeout 45 "$IDROID_LOCAL_DIR/ikernel" --root "$IDROID_LOCAL_DIR/root" \
             --scratch "$RUNNER_TEMP/fw-scratch" --panel-port 0 \
-            --log trap,missing,load,path /Applications/Preferences.app/Preferences \
+            --log trap,missing,load,path "$APP" \
             > "$RUNNER_TEMP/fw-boot.log" 2>&1 || true
           echo "frameworks-only done (124 = still running when the timeout killed it)"
           grep -E "cannot load|errno|abort|exits, status|panic" "$RUNNER_TEMP/fw-boot.log" | head -25
