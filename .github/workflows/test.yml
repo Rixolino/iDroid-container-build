@@ -596,6 +596,9 @@ jobs:
           tail -5 "$RUNNER_TEMP/fwprep-slim.log"
           rm -f "$IDROID_LOCAL_DIR/disks/disk0s1"
           rm -rf "$SLIM_ROOT/private/var/log/asl"
+          build/host/fwprep data -slim -root "$SLIM_ROOT" -ikernel "$PWD/build/android/ikernel" \
+            > "$RUNNER_TEMP/fwprep-data-slim.log" 2>&1
+          tail -5 "$RUNNER_TEMP/fwprep-data-slim.log"
           mkdir -p "$SLIM_SCRATCH"
           "$IDROID_LOCAL_DIR/ikernel" --root "$SLIM_ROOT" --scratch "$SLIM_SCRATCH" \
             --panel-port 0 /sbin/launchd > "$RUNNER_TEMP/slim-boot.log" 2>&1 &
