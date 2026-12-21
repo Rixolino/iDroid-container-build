@@ -589,6 +589,7 @@ jobs:
           PY
           DISPLAY_SCRATCH="$IDROID_LOCAL_DIR/display-scratch"
           mkdir -p "$DISPLAY_SCRATCH"
+          touch "$RUNNER_TEMP/boot1-marker"
           "$IDROID_LOCAL_DIR/ikernel" --root "$SLIM_ROOT" --scratch "$DISPLAY_SCRATCH" \
             --panel-port 0 /sbin/launchd > "$RUNNER_TEMP/display-boot.log" 2>&1 &
           slim_pid=$!
@@ -599,6 +600,8 @@ jobs:
           echo "display boot: launchd still alive after 45s"
           kill "$slim_pid" 2>/dev/null || true
           tail -20 "$RUNNER_TEMP/display-boot.log"
+          echo "--- files the first boot changed in the root ---"
+          find "$SLIM_ROOT" -newer "$RUNNER_TEMP/boot1-marker" -type f 2>/dev/null | head -60 || true
           # Then slim on the same root (re-prune from .orig, fresh scratch), with the
           # Data disk image reset: a second boot on the image the killed display boot
           # wrote died in launchd asl double-initialization ("asl fd already
