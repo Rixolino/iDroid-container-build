@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package main
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // Slim keeps the essential and Android-backed daemons, drops the rest (SpringBoard
 // included), and clears AppExtensions; the normal prune leaves SpringBoard in place.
@@ -46,7 +49,7 @@ func TestSlimPruneKeepsAndroidBackedOnly(t *testing.T) {
 	if _, ok := normal["LaunchDaemons"].(map[string]any)["/d"]; !ok {
 		t.Fatal("normal prune dropped SpringBoard")
 	}
-	if got := launchdPruneStampMode(t.TempDir(), true); got[len(got)-6:] != "slim\n" {
+	if got := launchdPruneStampMode(t.TempDir(), true); !strings.HasSuffix(got, "-slim\n") {
 		t.Fatalf("slim stamp = %q", got)
 	}
 }
@@ -62,7 +65,7 @@ func TestSlimKeepEntry(t *testing.T) {
 		{"System/Library", "LaunchDaemons"}, {"System/Library", "Sandbox"},
 		{"System/Library", "TextInput"}, {"System/Library", "Filesystems"},
 		{"System/Library/Caches", "com.apple.dyld"},
-		{"usr", "libexec"}, {"usr", "lib"}, {"private", "var"}, {"Library", "Apple"},
+		{"usr", "libexec"}, {"usr", "lib"}, {"private", "var"}, {"private", "etc"}, {"", "tmp"}, {"Library", "Apple"},
 		{"System/Library/Frameworks", "Foundation.framework"},
 	}
 	for _, tc := range keep {

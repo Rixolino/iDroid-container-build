@@ -126,7 +126,7 @@ func slimKeepEntry(dir, name string) bool {
 	switch dir {
 	case "":
 		switch name {
-		case "System", "usr", "Library", "private", "etc", "bin", "sbin", "var":
+		case "System", "usr", "Library", "private", "etc", "bin", "sbin", "var", "tmp":
 			return true
 		}
 		return false
@@ -148,7 +148,9 @@ func slimKeepEntry(dir, name string) bool {
 		}
 		return false
 	case "private":
-		return name == "var"
+		// etc holds passwd/group: launchd aborts ("unable to resolve 'mobile'") at boot
+		// without them. var is the Data skeleton prepareData builds on.
+		return name == "var" || name == "etc"
 	case "Library":
 		return name == "Apple"
 	}
