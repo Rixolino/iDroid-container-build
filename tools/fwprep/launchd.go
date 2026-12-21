@@ -585,6 +585,11 @@ var displayKeepLabels = map[string]bool{
 	"com.apple.coreauthd":                  true,
 	"com.apple.mobile.installd":            true,
 	"com.apple.mobileactivationd":          true,
+	// The core keeps whose absence stalls backboardd's clients (and, in CI, aborts
+	// launchd in asl double-initialization): they stay even in display mode.
+	"com.apple.PerfPowerServices": true,
+	"com.apple.seld":            true,
+	"com.apple.aonsensed":       true,
 }
 
 // Job profile for the launchd cache prune: full, slim, or display-only.
