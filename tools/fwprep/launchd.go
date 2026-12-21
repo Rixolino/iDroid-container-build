@@ -831,6 +831,33 @@ func pruneLaunchdCacheProfile(root string, profile int) error {
 	return writeFileAtomic(stampPath, []byte(wantStamp))
 }
 
+// clearStaleRunState empties what a previous boot left in the runtime directories: the
+// sockets and pid files under private/var/run and the asl store under var/log and var/db.
+// A boot that was killed leaves its sockets bound (private/var/run/syslog among them);
+// the next launchd then aborts in asl double-initialization ("BUG IN CLIENT OF
+// LIBPLATFORM: asl fd already initialized") — reproduced in CI for slim/display roots,
+// fixed by removing the stale socket before the boot. var/run is ephemeral on iOS too:
+// daemons recreate what they need at every boot, and this runs before every boot.
+func clearStaleRunState(root string) {
+	runDir := filepath.Join(root, "private/var/run")
+	if entries, err := os.ReadDir(runDir); err == nil {
+		for _, e := range entries {
+			os.RemoveAll(filepath.Join(runDir, e.Name()))
+		}
+	}
+	for _, p := range []string{
+		filepath.Join(root, "private/var/log/asl"),
+		filepath.Join(root, "private/var/db/asl"),
+	} {
+		os.RemoveAll(p)
+	}
+	if matches, _ := filepath.Glob(filepath.Join(root, "private/var/log/asl.db*")); matches != nil {
+		for _, p := range matches {
+			os.RemoveAll(p)
+		}
+	}
+}
+
 // On a watch the system application is Carousel, and the daemons that keep a phone in
 // touch with its watch are the watch's own: they stay.
 var watchKeepLabels = map[string]bool{
@@ -1203,6 +1230,7 @@ func jobCmd(args []string) (result error) {
 	stageErr := stageSystemApps(*root)
 	jobErr := disableDaemonsBut(filepath.Join(*root, "private/var/db/com.apple.xpc.launchd"), isWatch(*root), restored)
 	if jobErr == nil {
+		clearStaleRunState(*root)
 		jobErr = pruneLaunchdCacheProfile(*root, jobProfile)
 	}
 	if errors.Is(stageErr, errLaunchIndex) {

@@ -2,6 +2,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -84,6 +86,46 @@ func TestSlimPruneKeepsAndroidBackedOnly(t *testing.T) {
 	if got := len(display["AppExtensions"].(map[string]any)); got != 0 {
 		t.Fatalf("display kept %d AppExtensions", got)
 	}
+}
+
+// The stale run state a killed boot leaves behind (bound sockets in var/run, the asl
+// store) is cleared before the next boot; everything else in var stays.
+func TestClearStaleRunState(t *testing.T) {
+	root := t.TempDir()
+	stale := []string{
+		"private/var/run/syslog",
+		"private/var/run/launchd.sock",
+		"private/var/log/asl/store.db",
+		"private/var/log/asl.db-wal",
+		"private/var/db/asl/store.db",
+	}
+	for _, rel := range stale {
+		p := filepath.Join(root, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("stale"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	keep := filepath.Join(root, "private/var/db/com.apple.xpc.launchd/disabled.plist")
+	if err := os.MkdirAll(filepath.Dir(keep), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(keep, []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	clearStaleRunState(root)
+	for _, rel := range stale {
+		if _, err := os.Stat(filepath.Join(root, rel)); !os.IsNotExist(err) {
+			t.Fatalf("%s survived clearStaleRunState (err=%v)", rel, err)
+		}
+	}
+	if _, err := os.Stat(keep); err != nil {
+		t.Fatalf("disabled.plist was cleared: %v", err)
+	}
+	// Idempotent on an empty/absent tree.
+	clearStaleRunState(t.TempDir())
 }
 
 // The slim install filter keeps the runtime a booted app needs and drops the rest of
