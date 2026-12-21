@@ -590,6 +590,9 @@ jobs:
           tail -20 "$RUNNER_TEMP/display-boot.log"
           # Second display boot with NO fwprep job in between (fresh scratch): separates
           # "second boot after a kill" from "fwprep job re-run" as the asl trigger.
+          # The log stores the killed first boot left behind are cleared first.
+          rm -rf "$SLIM_ROOT/private/var/log/asl" "$SLIM_ROOT/private/var/db/asl" \
+            "$SLIM_ROOT/private/var/db/diagnostics" "$SLIM_ROOT/Library/Logs/asl"
           DISPLAY_SCRATCH2="$IDROID_LOCAL_DIR/display-scratch2"
           mkdir -p "$DISPLAY_SCRATCH2"
           "$IDROID_LOCAL_DIR/ikernel" --root "$SLIM_ROOT" --scratch "$DISPLAY_SCRATCH2" \
@@ -602,6 +605,7 @@ jobs:
           echo "second display boot: launchd still alive after 45s"
           kill "$slim_pid" 2>/dev/null || true
           tail -20 "$RUNNER_TEMP/display-boot2.log"
+          # (the slim re-boot below still clears the asl store before it)
           # Then slim on the same root (re-prune from .orig, fresh scratch). The display
           # boot above was killed mid-flight; its asl store in the Data volume is cleared
           # too: a re-pruned second boot died in launchd asl double-initialization
