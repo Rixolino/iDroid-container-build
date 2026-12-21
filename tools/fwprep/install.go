@@ -142,8 +142,10 @@ func slimKeepEntry(dir, name string) bool {
 	case "System/Library/Caches":
 		return name == "com.apple.dyld"
 	case "usr":
+		// sbin included: distnoted (kept in slim/display) lives in /usr/sbin, and a
+		// slim boot without it logs "No such file or directory" for the job forever.
 		switch name {
-		case "lib", "libexec", "share":
+		case "lib", "libexec", "sbin", "share":
 			return true
 		}
 		return false

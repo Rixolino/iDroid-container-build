@@ -549,6 +549,7 @@ var slimKeepLabels = map[string]bool{
 	"com.apple.sandboxd":         true,
 	"com.apple.amfid":            true,
 	"com.apple.mobile.installd":  true,
+	"com.apple.logd_helper":      true,
 }
 
 // Display-only mode (fwprep job -display): launchd keeps only what hosting one app's
@@ -590,6 +591,7 @@ var displayKeepLabels = map[string]bool{
 	"com.apple.PerfPowerServices": true,
 	"com.apple.seld":            true,
 	"com.apple.aonsensed":       true,
+	"com.apple.logd_helper":     true,
 }
 
 // Job profile for the launchd cache prune: full, slim, or display-only.
