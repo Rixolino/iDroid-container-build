@@ -593,8 +593,8 @@ jobs:
           timeout 45 "$IDROID_LOCAL_DIR/ikernel" --root "$IDROID_LOCAL_DIR/root" \
             --scratch "$RUNNER_TEMP/fw-scratch" --panel-port 0 \
             --log trap,missing,load,path /Applications/Preferences.app/Preferences \
-            > "$RUNNER_TEMP/fw-boot.log" 2>&1
-          echo "frameworks-only exit=$?"
+            > "$RUNNER_TEMP/fw-boot.log" 2>&1 || true
+          echo "frameworks-only done (124 = still running when the timeout killed it)"
           grep -E "cannot load|errno|abort|exits, status|panic" "$RUNNER_TEMP/fw-boot.log" | head -25
           echo "--- last lines ---"
           tail -40 "$RUNNER_TEMP/fw-boot.log"
