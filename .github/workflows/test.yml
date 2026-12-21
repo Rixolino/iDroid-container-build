@@ -552,7 +552,7 @@ jobs:
           time build/host/fwprep install -local-ipsw -firmware "$IDROID_LOCAL_DIR/firmware" \
             -root "$IDROID_LOCAL_DIR/root" -ikernel "$PWD/build/android/ikernel" \
             < "$IDROID_LOCAL_DIR/fw.ipsw" 2>&1 | grep -v '^progress ' | tail -60
-          rm -f "$IDROID_LOCAL_DIR/fw.ipsw"
+          # fw.ipsw stays for the slim install below, which reads it a second time.
           df -h "$IDROID_LOCAL_DIR"
       - name: Guest tests
         run: |
@@ -560,6 +560,28 @@ jobs:
           IDROID_PREPARE=skip scripts/run.sh /usr/local/bin/hello 2>&1 | tail -20 || true
           # Host tests already ran in the `local` job.
           time IDROID_PREPARE=skip scripts/test-guest.sh --no-host
+      - name: Slim install and slim boot
+        run: |
+          set -o pipefail
+          SLIM_ROOT="$IDROID_LOCAL_DIR/root-slim"
+          SLIM_SCRATCH="$IDROID_LOCAL_DIR/slim-scratch"
+          # The minimal install: only the files a boot for one app needs are extracted.
+          time build/host/fwprep install -slim -local-ipsw -firmware "$IDROID_LOCAL_DIR/firmware-slim" \
+            -root "$SLIM_ROOT" -ikernel "$PWD/build/android/ikernel" \
+            < "$IDROID_LOCAL_DIR/fw.ipsw" 2>&1 | grep -v '^progress ' | tail -30
+          rm -f "$IDROID_LOCAL_DIR/fw.ipsw"
+          df -h "$IDROID_LOCAL_DIR" | tail -1
+          mkdir -p "$SLIM_SCRATCH"
+          "$IDROID_LOCAL_DIR/ikernel" --root "$SLIM_ROOT" --scratch "$SLIM_SCRATCH" \
+            --panel-port 0 /sbin/launchd > "$RUNNER_TEMP/slim-boot.log" 2>&1 &
+          slim_pid=$!
+          sleep 60
+          if ! kill -0 "$slim_pid" 2>/dev/null || grep -q "pid 1 (/sbin/launchd) exits" "$RUNNER_TEMP/slim-boot.log"; then
+            echo "slim launchd died at boot:"; tail -80 "$RUNNER_TEMP/slim-boot.log"; exit 1
+          fi
+          echo "slim boot: launchd still alive after 60s"
+          kill "$slim_pid" 2>/dev/null || true
+          tail -20 "$RUNNER_TEMP/slim-boot.log"
       - name: Wallpaper preview and ABI tests
         run: |
           # This job pins the iPhone cache. A missing overlay must fail the test.

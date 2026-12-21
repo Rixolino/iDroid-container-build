@@ -841,17 +841,19 @@ func pruneLaunchdDocWith(doc map[string]any, watch, appCryptex bool, slim ...boo
 				continue
 			}
 			label, _ := job["Label"].(string)
+			// Slim first, before the core-keep exemption below: only the essential and
+			// Android-backed daemons keep a job at all (slimKeepLabels); every other
+			// daemon is removed, not merely deferred — SpringBoard included, though the
+			// full prune keeps it eager. iDroid's own jobs are not in this table yet
+			// (ownJobs adds them after).
+			if slimMode && !slimKeepLabels[label] {
+				delete(lds, key)
+				continue
+			}
 			if launchdCoreKeepLabels[label] || launchdEagerLabels[label] || (watch && watchKeepLabels[label]) {
 				continue
 			}
 			if disabled[label] || (!watch && !appCryptex && strings.HasPrefix(jobProgram(job), appCryptexPrefix)) {
-				delete(lds, key)
-				continue
-			}
-			// Slim: only the essential and Android-backed daemons keep a job at all
-			// (slimKeepLabels); every other daemon is removed, not merely deferred.
-			// iDroid's own jobs are not in this table yet (ownJobs adds them after).
-			if slimMode && !slimKeepLabels[label] {
 				delete(lds, key)
 				continue
 			}
