@@ -1246,7 +1246,9 @@ public final class MainActivity extends Activity {
                 }
             }
             panel.clearFailure(first || Kernel.started());
-            if (first)
+            // Slim/frameworks-only boots have no SpringBoard, so IconState.plist never
+            // appears and firstBoot would say "first time" on every boot: not this boot.
+            if (first && !Kernel.bootedSlim() && !Kernel.bootedFramework())
                 panel.setStatus(app.getString(R.string.status_first_boot), app.getString(R.string.status_first_boot_detail));
             if (Kernel.started()) watchBoot(app);
         }, "boot").start();
