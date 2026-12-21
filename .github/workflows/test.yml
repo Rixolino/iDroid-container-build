@@ -583,9 +583,13 @@ jobs:
           kill "$slim_pid" 2>/dev/null || true
           tail -20 "$RUNNER_TEMP/slim-boot.log"
           # Display-only profile on the same root: backboardd and essentials only.
+          # A fresh scratch: the slim boot above was killed mid-flight, and its scratch
+          # state must not be the variable under test here.
           build/host/fwprep job -display -root "$SLIM_ROOT" > "$RUNNER_TEMP/fwprep-display.log" 2>&1
           tail -5 "$RUNNER_TEMP/fwprep-display.log"
-          "$IDROID_LOCAL_DIR/ikernel" --root "$SLIM_ROOT" --scratch "$SLIM_SCRATCH" \
+          DISPLAY_SCRATCH="$IDROID_LOCAL_DIR/display-scratch"
+          mkdir -p "$DISPLAY_SCRATCH"
+          "$IDROID_LOCAL_DIR/ikernel" --root "$SLIM_ROOT" --scratch "$DISPLAY_SCRATCH" \
             --panel-port 0 /sbin/launchd > "$RUNNER_TEMP/display-boot.log" 2>&1 &
           slim_pid=$!
           sleep 45
