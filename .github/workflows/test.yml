@@ -571,20 +571,9 @@ jobs:
             < "$IDROID_LOCAL_DIR/fw.ipsw" 2>&1 | grep -v '^progress ' | tail -30
           rm -f "$IDROID_LOCAL_DIR/fw.ipsw"
           df -h "$IDROID_LOCAL_DIR" | tail -1
-          mkdir -p "$SLIM_SCRATCH"
-          "$IDROID_LOCAL_DIR/ikernel" --root "$SLIM_ROOT" --scratch "$SLIM_SCRATCH" \
-            --panel-port 0 /sbin/launchd > "$RUNNER_TEMP/slim-boot.log" 2>&1 &
-          slim_pid=$!
-          sleep 60
-          if ! kill -0 "$slim_pid" 2>/dev/null || grep -q "pid 1 (/sbin/launchd) exits" "$RUNNER_TEMP/slim-boot.log"; then
-            echo "slim launchd died at boot:"; tail -80 "$RUNNER_TEMP/slim-boot.log"; exit 1
-          fi
-          echo "slim boot: launchd still alive after 60s"
-          kill "$slim_pid" 2>/dev/null || true
-          tail -20 "$RUNNER_TEMP/slim-boot.log"
-          # Display-only profile on the same root: backboardd and essentials only.
-          # A fresh scratch: the slim boot above was killed mid-flight, and its scratch
-          # state must not be the variable under test here.
+          # Display-only first, on the virgin root: backboardd and essentials only.
+          # (A display boot after a slim boot died in asl double-initialization in
+          # launchd; booting display first separates profile from second-boot state.)
           build/host/fwprep job -display -root "$SLIM_ROOT" > "$RUNNER_TEMP/fwprep-display.log" 2>&1
           tail -5 "$RUNNER_TEMP/fwprep-display.log"
           DISPLAY_SCRATCH="$IDROID_LOCAL_DIR/display-scratch"
@@ -599,6 +588,20 @@ jobs:
           echo "display boot: launchd still alive after 45s"
           kill "$slim_pid" 2>/dev/null || true
           tail -20 "$RUNNER_TEMP/display-boot.log"
+          # Then slim on the same root (re-prune from .orig, fresh scratch).
+          build/host/fwprep job -slim -root "$SLIM_ROOT" > "$RUNNER_TEMP/fwprep-slim.log" 2>&1
+          tail -5 "$RUNNER_TEMP/fwprep-slim.log"
+          mkdir -p "$SLIM_SCRATCH"
+          "$IDROID_LOCAL_DIR/ikernel" --root "$SLIM_ROOT" --scratch "$SLIM_SCRATCH" \
+            --panel-port 0 /sbin/launchd > "$RUNNER_TEMP/slim-boot.log" 2>&1 &
+          slim_pid=$!
+          sleep 60
+          if ! kill -0 "$slim_pid" 2>/dev/null || grep -q "pid 1 (/sbin/launchd) exits" "$RUNNER_TEMP/slim-boot.log"; then
+            echo "slim launchd died at boot:"; tail -80 "$RUNNER_TEMP/slim-boot.log"; exit 1
+          fi
+          echo "slim boot: launchd still alive after 60s"
+          kill "$slim_pid" 2>/dev/null || true
+          tail -20 "$RUNNER_TEMP/slim-boot.log"
       - name: Frameworks-only boot (single app executable, experimental)
         continue-on-error: true
         run: |
