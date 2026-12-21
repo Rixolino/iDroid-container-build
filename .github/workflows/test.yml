@@ -588,30 +588,13 @@ jobs:
           echo "display boot: launchd still alive after 45s"
           kill "$slim_pid" 2>/dev/null || true
           tail -20 "$RUNNER_TEMP/display-boot.log"
-          # Second display boot with NO fwprep job in between (fresh scratch): separates
-          # "second boot after a kill" from "fwprep job re-run" as the asl trigger.
-          # The log stores the killed first boot left behind are cleared first.
-          rm -rf "$SLIM_ROOT/private/var/log/asl" "$SLIM_ROOT/private/var/db/asl" \
-            "$SLIM_ROOT/private/var/db/diagnostics" "$SLIM_ROOT/Library/Logs/asl"
-          DISPLAY_SCRATCH2="$IDROID_LOCAL_DIR/display-scratch2"
-          mkdir -p "$DISPLAY_SCRATCH2"
-          "$IDROID_LOCAL_DIR/ikernel" --root "$SLIM_ROOT" --scratch "$DISPLAY_SCRATCH2" \
-            --panel-port 0 /sbin/launchd > "$RUNNER_TEMP/display-boot2.log" 2>&1 &
-          slim_pid=$!
-          sleep 45
-          if ! kill -0 "$slim_pid" 2>/dev/null || grep -q "pid 1 (/sbin/launchd) exits" "$RUNNER_TEMP/display-boot2.log"; then
-            echo "second display launchd died at boot:"; tail -80 "$RUNNER_TEMP/display-boot2.log"; exit 1
-          fi
-          echo "second display boot: launchd still alive after 45s"
-          kill "$slim_pid" 2>/dev/null || true
-          tail -20 "$RUNNER_TEMP/display-boot2.log"
-          # (the slim re-boot below still clears the asl store before it)
-          # Then slim on the same root (re-prune from .orig, fresh scratch). The display
-          # boot above was killed mid-flight; its asl store in the Data volume is cleared
-          # too: a re-pruned second boot died in launchd asl double-initialization
-          # ("asl fd already initialized") with the store left by the killed boot.
+          # Then slim on the same root (re-prune from .orig, fresh scratch), with the
+          # Data disk image reset: a second boot on the image the killed display boot
+          # wrote died in launchd asl double-initialization ("asl fd already
+          # initialized"), and the store lives inside that image, not in host files.
           build/host/fwprep job -slim -root "$SLIM_ROOT" > "$RUNNER_TEMP/fwprep-slim.log" 2>&1
           tail -5 "$RUNNER_TEMP/fwprep-slim.log"
+          rm -f "$IDROID_LOCAL_DIR/disks/disk0s1"
           rm -rf "$SLIM_ROOT/private/var/log/asl"
           mkdir -p "$SLIM_SCRATCH"
           "$IDROID_LOCAL_DIR/ikernel" --root "$SLIM_ROOT" --scratch "$SLIM_SCRATCH" \
