@@ -594,11 +594,15 @@ jobs:
           # initialized"), and the store lives inside that image, not in host files.
           build/host/fwprep job -slim -root "$SLIM_ROOT" > "$RUNNER_TEMP/fwprep-slim.log" 2>&1
           tail -5 "$RUNNER_TEMP/fwprep-slim.log"
-          rm -f "$IDROID_LOCAL_DIR/disks/disk0s1"
-          rm -rf "$SLIM_ROOT/private/var/log/asl"
-          build/host/fwprep data -slim -root "$SLIM_ROOT" -ikernel "$PWD/build/android/ikernel" \
-            > "$RUNNER_TEMP/fwprep-data-slim.log" 2>&1
-          tail -5 "$RUNNER_TEMP/fwprep-data-slim.log"
+          # Where did the first boot leave its asl/log state?
+          find "$SLIM_ROOT/private/var/log" "$SLIM_ROOT/Library/Logs" -type f 2>/dev/null | head -40
+          ls -la "$SLIM_ROOT/private/var/log" 2>/dev/null | head -20
+          # Clear it from inside the guest (the Data view ikernel mounts), host-side too.
+          mkdir -p "$IDROID_LOCAL_DIR/asl-clean-scratch"
+          timeout 30 "$IDROID_LOCAL_DIR/ikernel" --root "$SLIM_ROOT" \
+            --scratch "$IDROID_LOCAL_DIR/asl-clean-scratch" --panel-port 0 \
+            /bin/rm -rf /private/var/log/asl /private/var/log/asl.db \
+            /private/var/db/diagnostics /Library/Logs/asl 2>&1 | tail -5 || true
           mkdir -p "$SLIM_SCRATCH"
           "$IDROID_LOCAL_DIR/ikernel" --root "$SLIM_ROOT" --scratch "$SLIM_SCRATCH" \
             --panel-port 0 /sbin/launchd > "$RUNNER_TEMP/slim-boot.log" 2>&1 &
