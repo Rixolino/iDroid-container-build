@@ -24,6 +24,8 @@ final class AppShortcut {
     static final String EXTRA_BUNDLE = "bundle";
     /** Slim mode: boot launchd with only the essential and Android-backed daemons, then open the app. */
     static final String EXTRA_SLIM = "slim";
+    /** Frameworks-only mode: the guest path of the one executable to boot (no launchd at all). */
+    static final String EXTRA_GUEST_EXE = "guest_exe";
     /** The instance's display name and icon file, for its Android task description. */
     static final String EXTRA_LABEL = "label";
     static final String EXTRA_ICON = "icon";
@@ -60,6 +62,11 @@ final class AppShortcut {
     /** The slim mode instance intent. */
     static Intent launchSlimIntent(Context c, IosApps.Entry e) {
         return instanceIntent(c, e).putExtra(EXTRA_SLIM, "true");
+    }
+
+    /** The frameworks-only instance intent: ikernel boots the app's executable alone. */
+    static Intent launchFrameworkIntent(Context c, IosApps.Entry e, String guestExe) {
+        return instanceIntent(c, e).putExtra(EXTRA_GUEST_EXE, guestExe);
     }
 
     /** Whether this device's launcher accepts pinned shortcuts (Android 8+, with a launcher that answers). */

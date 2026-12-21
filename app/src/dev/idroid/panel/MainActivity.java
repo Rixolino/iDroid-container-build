@@ -452,6 +452,14 @@ public final class MainActivity extends Activity {
             bundle = intent.getData().getPathSegments().get(0);
         if (!IosApps.validBundleId(bundle)) return;
         setInstanceTaskDescription(intent, bundle);
+        // Frameworks-only mode: ikernel boots the app's executable alone — no launchd,
+        // no daemons; dyld loads the frameworks from the shared cache in-process.
+        String guestExe = intent.getStringExtra(AppShortcut.EXTRA_GUEST_EXE);
+        if (guestExe != null && guestExe.startsWith("/") && !guestExe.contains("..")) {
+            final android.content.Context app = getApplicationContext();
+            new Thread(() -> Kernel.bootFrameworkOnly(app, guestExe), "frameworks-only boot").start();
+            return;
+        }
         // Slim mode (Settings > Apps toggle): launchd with only the essential and
         // Android-backed daemons, no SpringBoard — so there is no home-ready to wait
         // for; the app is opened by retrying the daemon's launch command instead. A
@@ -474,7 +482,7 @@ public final class MainActivity extends Activity {
         pendingApp = bundle;
         // Coming from a slim boot: a normal open wants the whole system back first
         // (the restart recreates this activity, which asks again with the same intent).
-        if (Kernel.bootedSlim()) {
+        if (Kernel.bootedSlim() || Kernel.bootedFramework()) {
             getSharedPreferences("panel", MODE_PRIVATE).edit()
                     .putBoolean(SettingsActivity.APPS_SLIM, false).apply();
             final android.content.Context app = getApplicationContext();

@@ -113,24 +113,39 @@ public final class AppsActivity extends Activity {
         group.addView(r);
     }
 
-    /** Open normally, open slim (minimal runtime), or pin on the Android home screen. */
+    /** Open normally, open slim (minimal runtime), frameworks-only, or pin on the Android home screen. */
     private void menu(IosApps.Entry e) {
         boolean pin = AppShortcut.pinSupported(this);
-        CharSequence[] items = pin
-                ? new CharSequence[] {getString(R.string.apps_open), getString(R.string.apps_slim_open),
-                        getString(R.string.apps_add_home)}
-                : new CharSequence[] {getString(R.string.apps_open), getString(R.string.apps_slim_open)};
+        boolean framework = e.guestExecutable(root) != null;
+        java.util.List<CharSequence> items = new java.util.ArrayList<>();
+        items.add(getString(R.string.apps_open));
+        items.add(getString(R.string.apps_slim_open));
+        if (framework) items.add(getString(R.string.apps_framework_open));
+        if (pin) items.add(getString(R.string.apps_add_home));
         Dialogs.builder(this)
                 .setTitle(e.label)
                 .setMessage(e.bundleId + (e.builtin ? "\n" + getString(R.string.apps_builtin_detail) : ""))
                 .setNegativeButton(android.R.string.cancel, null)
-                .setItems(items, (d, i) -> {
+                .setItems(items.toArray(new CharSequence[0]), (d, i) -> {
                     if (i == 0) open(e, false);
                     else if (i == 1) open(e, true);
+                    else if (framework && i == 2) openFramework(e);
                     else if (!pinInstance(e))
                         Toast.makeText(this, R.string.apps_pin_failed, Toast.LENGTH_LONG).show();
                 })
                 .show();
+    }
+
+    /** Frameworks-only: ikernel boots this app's executable alone (no launchd, no daemons). */
+    private void openFramework(IosApps.Entry e) {
+        String guestExe = e.guestExecutable(root);
+        if (guestExe == null) return;
+        try {
+            IosApps.instantiate(Kernel.home(this), e);
+        } catch (java.io.IOException ex) {
+            android.util.Log.w("iDroid", "Cannot instantiate " + e.bundleId, ex);
+        }
+        startActivity(AppShortcut.launchFrameworkIntent(this, e, guestExe));
     }
 
     /** Instantiates `e`, then pins it on the Android home screen as its own app. */

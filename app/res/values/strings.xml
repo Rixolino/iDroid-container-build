@@ -197,6 +197,7 @@
     <string name="firmware_minimal_installs">Minimal install: shared cache, frameworks and the minimal daemons only — no built-in apps, no App cryptex. The shared cache is the largest part and stays either way.</string>
     <string name="apps_slim">Slim mode: app only, minimal services</string>
     <string name="apps_slim_open">Open (slim mode)</string>
+    <string name="apps_framework_open">Open (frameworks only, no OS)</string>
     <string name="apps_slim_detail">Boots iOS with only the essential daemons and the ones backed by Android hardware (screen, audio, camera, location, Wi-Fi, Bluetooth, battery, sensors), then opens the app directly — no Home Screen. Apps that need a missing service fail; their log says which.</string>
 
     <string name="pad_zoom_guest">Use two fingers in iPadOS</string>

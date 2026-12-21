@@ -46,6 +46,14 @@ final class Kernel {
      */
     private static volatile boolean bootedSlim;
 
+    /**
+     * Frameworks-only mode: a guest executable to boot instead of launchd for the next
+     * boot only (the app's own process, frameworks loaded by dyld from the shared cache,
+     * no daemons at all). Set by bootFrameworkOnly, consumed by boot.
+     */
+    private static volatile String singleProgram;
+    private static volatile boolean bootedFramework;  // the running boot is frameworks-only
+
     private static Process process;  // the first ikernel process (launchd), if this app process started it
     private static VideoDecoderLink video;  // owned by this boot, not by an Activity
     private static boolean shuttingDown;  // terminal for this app process, guarded by Kernel.class
@@ -146,6 +154,13 @@ final class Kernel {
         new InstallJobs(home).discardPreviews();
         String panelSocket = PanelLink.socketPath(c).getPath();
         java.util.List<String> program = safe ? java.util.Collections.emptyList() : lines(new File(home, "ikernel.run"));
+        bootedFramework = false;
+        if (!safe && singleProgram != null) {  // frameworks-only: this app's executable, no launchd
+            program = new java.util.ArrayList<>();
+            program.add(singleProgram);
+            singleProgram = null;
+            bootedFramework = true;
+        }
         // Slim is known before the boot help is armed: no SpringBoard means no
         // home-ready ever, so the waiting-for-Home help and its restart must not run.
         bootedSlim = !safe && device.ios()
@@ -600,7 +615,7 @@ final class Kernel {
     /** Recheck the confirmed boot under the switch lock. The Home signal can beat its observer. */
     static synchronized boolean restartWaitingPhone(Context c, BootStats expected) {
         if (expected == null || expected != stats || process == null || process != expected.child
-                || Device.current(c) != Device.PHONE || !hasFirmware(c) || bootedSlim) return false;
+                || Device.current(c) != Device.PHONE || !hasFirmware(c) || bootedSlim || bootedFramework) return false;
         String report = BootDiagnostics.summary(c, expected);
         if (expected.waiting(android.os.SystemClock.elapsedRealtime()) == null || HomeReady.isSince(c, 0))
             return false;
@@ -612,6 +627,22 @@ final class Kernel {
     /** Whether the system now running was booted slim (minimal daemon set, no SpringBoard). */
     static boolean bootedSlim() {
         return bootedSlim;
+    }
+
+    /** Whether the system now running is frameworks-only (the app's executable alone, no launchd). */
+    static boolean bootedFramework() {
+        return bootedFramework;
+    }
+
+    /**
+     * Boots `guestExe` as the one guest program instead of launchd (frameworks-only
+     * mode): ends whatever runs and starts that boot. Off the main thread (switchTo
+     * waits for the old panel to go).
+     */
+    static synchronized void bootFrameworkOnly(Context c, String guestExe) {
+        if (Device.current(c) != Device.PHONE || !hasFirmware(c)) return;
+        singleProgram = guestExe;
+        restartPhone(c);
     }
 
     /** Restarts macOS with freshly resolved panel geometry when desktop settings change. */
@@ -824,6 +855,8 @@ final class Kernel {
 
     /** Powers the phone off: ends every guest process. */
     static synchronized void shutdown() {
+        singleProgram = null;
+        bootedFramework = false;
         bootedSlim = false;
         BackgroundService.stop();
         WifiLink.stop();

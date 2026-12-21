@@ -1289,9 +1289,9 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     /** iOS is there with its Home Screen (or should be by now). Holds lock. */
     private boolean up(long now) {
         if (mac) return connected && (DisplayLink.frames() + linkFrames > 0 || now - connectedAt >= readyAtLatest);
-        // Slim: no SpringBoard, so no home-ready will ever arrive. The first frame
-        // (or a short grace) is the ready signal, not the 120 s full-boot timeout.
-        if (Kernel.bootedSlim())
+        // Slim and frameworks-only: no SpringBoard, so no home-ready will ever arrive.
+        // The first frame (or a short grace) is the ready signal, not the 120 s timeout.
+        if (Kernel.bootedSlim() || Kernel.bootedFramework())
             return connected && (DisplayLink.frames() + linkFrames > 0 || now - connectedAt >= 15_000);
         return BootWait.panelReady(connected, ready, bootShown, now - connectedAt, readyAtLatest);
     }
