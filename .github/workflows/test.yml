@@ -582,6 +582,22 @@ jobs:
           echo "slim boot: launchd still alive after 60s"
           kill "$slim_pid" 2>/dev/null || true
           tail -20 "$RUNNER_TEMP/slim-boot.log"
+      - name: Frameworks-only boot (single app executable, experimental)
+        continue-on-error: true
+        run: |
+          mkdir -p "$RUNNER_TEMP/fw-scratch"
+          # The app's executable alone, no launchd: dyld loads the frameworks from the
+          # shared cache in-process. A GUI app will likely die at the first missing
+          # service (backboardd, sandboxd, ...): this step's log is the evidence of
+          # which one, so it never fails the job.
+          timeout 45 "$IDROID_LOCAL_DIR/ikernel" --root "$IDROID_LOCAL_DIR/root" \
+            --scratch "$RUNNER_TEMP/fw-scratch" --panel-port 0 \
+            --log trap,missing,load,path /Applications/Preferences.app/Preferences \
+            > "$RUNNER_TEMP/fw-boot.log" 2>&1
+          echo "frameworks-only exit=$?"
+          grep -E "cannot load|errno|abort|exits, status|panic" "$RUNNER_TEMP/fw-boot.log" | head -25
+          echo "--- last lines ---"
+          tail -40 "$RUNNER_TEMP/fw-boot.log"
       - name: Wallpaper preview and ABI tests
         run: |
           # This job pins the iPhone cache. A missing overlay must fail the test.
