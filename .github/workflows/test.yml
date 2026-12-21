@@ -595,8 +595,8 @@ jobs:
           build/host/fwprep job -slim -root "$SLIM_ROOT" > "$RUNNER_TEMP/fwprep-slim.log" 2>&1
           tail -5 "$RUNNER_TEMP/fwprep-slim.log"
           # Where did the first boot leave its asl/log state?
-          find "$SLIM_ROOT/private/var/log" "$SLIM_ROOT/Library/Logs" -type f 2>/dev/null | head -40
-          ls -la "$SLIM_ROOT/private/var/log" 2>/dev/null | head -20
+          find "$SLIM_ROOT/private/var/log" "$SLIM_ROOT/Library/Logs" -type f 2>/dev/null | head -40 || true
+          ls -la "$SLIM_ROOT/private/var/log" 2>/dev/null | head -20 || true
           # Clear it from inside the guest (the Data view ikernel mounts), host-side too.
           mkdir -p "$IDROID_LOCAL_DIR/asl-clean-scratch"
           timeout 30 "$IDROID_LOCAL_DIR/ikernel" --root "$SLIM_ROOT" \
