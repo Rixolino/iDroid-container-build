@@ -26,7 +26,7 @@ func TestSlimPruneKeepsAndroidBackedOnly(t *testing.T) {
 		},
 		"AppExtensions": map[string]any{"/w": job("com.apple.weather.widget")},
 	}
-	pruneLaunchdDocWith(doc, false, true, true)
+	pruneLaunchdDocWith(doc, false, true, jobProfileSlim)
 	jobs := doc["LaunchDaemons"].(map[string]any)
 	for _, keep := range []string{"/a", "/b", "/c", "/g", "/h", "/i"} {
 		if _, ok := jobs[keep]; !ok {
@@ -45,12 +45,43 @@ func TestSlimPruneKeepsAndroidBackedOnly(t *testing.T) {
 	normal := map[string]any{
 		"LaunchDaemons": map[string]any{"/d": job("com.apple.SpringBoard")},
 	}
-	pruneLaunchdDocWith(normal, false, true, false)
+	pruneLaunchdDocWith(normal, false, true, jobProfileFull)
 	if _, ok := normal["LaunchDaemons"].(map[string]any)["/d"]; !ok {
 		t.Fatal("normal prune dropped SpringBoard")
 	}
 	if got := launchdPruneStampMode(t.TempDir(), true); !strings.HasSuffix(got, "-slim\n") {
 		t.Fatalf("slim stamp = %q", got)
+	}
+	if got := launchdPruneStampProfile(t.TempDir(), jobProfileDisplay); !strings.HasSuffix(got, "-display\n") {
+		t.Fatalf("display stamp = %q", got)
+	}
+
+	// Display-only: backboardd and essentials stay, slim's Android-backed extras
+	// (location, media) and SpringBoard go.
+	display := map[string]any{
+		"LaunchDaemons": map[string]any{
+			"/a": job("com.apple.backboardd"),
+			"/b": job("com.apple.locationd"),
+			"/c": job("com.apple.mediaserverd"),
+			"/d": job("com.apple.SpringBoard"),
+			"/g": job("com.apple.sandboxd"),
+		},
+		"AppExtensions": map[string]any{"/w": job("com.apple.weather.widget")},
+	}
+	pruneLaunchdDocWith(display, false, true, jobProfileDisplay)
+	djobs := display["LaunchDaemons"].(map[string]any)
+	for _, keep := range []string{"/a", "/g"} {
+		if _, ok := djobs[keep]; !ok {
+			t.Fatalf("display dropped %s", keep)
+		}
+	}
+	for _, drop := range []string{"/b", "/c", "/d"} {
+		if _, ok := djobs[drop]; ok {
+			t.Fatalf("display kept %s", drop)
+		}
+	}
+	if got := len(display["AppExtensions"].(map[string]any)); got != 0 {
+		t.Fatalf("display kept %d AppExtensions", got)
 	}
 }
 

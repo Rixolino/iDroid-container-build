@@ -26,6 +26,8 @@ final class AppShortcut {
     static final String EXTRA_SLIM = "slim";
     /** Frameworks-only mode: the guest path of the one executable to boot (no launchd at all). */
     static final String EXTRA_GUEST_EXE = "guest_exe";
+    /** Display-only mode: launchd with backboardd and essentials only, then open the app. */
+    static final String EXTRA_DISPLAY = "display";
     /** The instance's display name and icon file, for its Android task description. */
     static final String EXTRA_LABEL = "label";
     static final String EXTRA_ICON = "icon";
@@ -62,6 +64,11 @@ final class AppShortcut {
     /** The slim mode instance intent. */
     static Intent launchSlimIntent(Context c, IosApps.Entry e) {
         return instanceIntent(c, e).putExtra(EXTRA_SLIM, "true");
+    }
+
+    /** The display-only instance intent: minimal launchd hosting the app's scene. */
+    static Intent launchDisplayIntent(Context c, IosApps.Entry e) {
+        return instanceIntent(c, e).putExtra(EXTRA_DISPLAY, "true");
     }
 
     /** The frameworks-only instance intent: ikernel boots the app's executable alone. */

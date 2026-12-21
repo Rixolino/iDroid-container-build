@@ -582,6 +582,19 @@ jobs:
           echo "slim boot: launchd still alive after 60s"
           kill "$slim_pid" 2>/dev/null || true
           tail -20 "$RUNNER_TEMP/slim-boot.log"
+          # Display-only profile on the same root: backboardd and essentials only.
+          build/host/fwprep job -display -root "$SLIM_ROOT" > "$RUNNER_TEMP/fwprep-display.log" 2>&1
+          tail -5 "$RUNNER_TEMP/fwprep-display.log"
+          "$IDROID_LOCAL_DIR/ikernel" --root "$SLIM_ROOT" --scratch "$SLIM_SCRATCH" \
+            --panel-port 0 /sbin/launchd > "$RUNNER_TEMP/display-boot.log" 2>&1 &
+          slim_pid=$!
+          sleep 45
+          if ! kill -0 "$slim_pid" 2>/dev/null || grep -q "pid 1 (/sbin/launchd) exits" "$RUNNER_TEMP/display-boot.log"; then
+            echo "display launchd died at boot:"; tail -80 "$RUNNER_TEMP/display-boot.log"; exit 1
+          fi
+          echo "display boot: launchd still alive after 45s"
+          kill "$slim_pid" 2>/dev/null || true
+          tail -20 "$RUNNER_TEMP/display-boot.log"
       - name: Frameworks-only boot (single app executable, experimental)
         continue-on-error: true
         run: |

@@ -551,6 +551,49 @@ var slimKeepLabels = map[string]bool{
 	"com.apple.mobile.installd":  true,
 }
 
+// Display-only mode (fwprep job -display): launchd keeps only what hosting one app's
+// scene takes — backboardd (display/input, FrontBoard) and the core services around it.
+// No SpringBoard, no media/location/network daemons: the app is opened straight after
+// boot, and anything needing more belongs to slim or full mode. iDroid's own jobs are
+// added after pruning and always stay.
+var displayKeepLabels = map[string]bool{
+	"com.apple.backboardd":                 true,
+	"com.apple.runningboardd":              true,
+	"com.apple.containermanagerd":          true,
+	"com.apple.securityd":                  true,
+	"com.apple.sandboxd":                   true,
+	"com.apple.amfid":                      true,
+	"com.apple.notifyd":                    true,
+	"com.apple.distnoted.xpc.daemon":       true,
+	"com.apple.logd":                       true,
+	"com.apple.syslogd":                    true,
+	"com.apple.cfprefsd.xpc.daemon.system": true,
+	"com.apple.lsd":                        true,
+	"com.apple.UserEventAgent-System":      true,
+	"com.apple.fseventsd":                  true,
+	"com.apple.mobile.keybagd":             true,
+	"com.apple.mobile.usermanagerd":        true,
+	"com.apple.MobileFileIntegrity":        true,
+	"com.apple.tccd":                       true,
+	"com.apple.trustd":                     true,
+	"com.apple.powerd":                     true,
+	"com.apple.timed":                      true,
+	"com.apple.configd":                    true,
+	"com.apple.pluginkit.pkd":              true,
+	"com.apple.fontservicesd":              true,
+	"com.apple.filesystems.apfs_iosd":      true,
+	"com.apple.coreauthd":                  true,
+	"com.apple.mobile.installd":            true,
+	"com.apple.mobileactivationd":          true,
+}
+
+// Job profile for the launchd cache prune: full, slim, or display-only.
+const (
+	jobProfileFull = iota
+	jobProfileSlim
+	jobProfileDisplay
+)
+
 const launchdCacheSumFile = ".launchd.sha256"
 
 func launchdChecksum(raw []byte) string {
@@ -626,17 +669,30 @@ func hasAppCryptex(root string) bool {
 
 func launchdPruneStamp(root string) string { return launchdPruneStampMode(root, false) }
 
-// The stamp names the mode too: toggling slim re-prunes from .orig (and back), it never
-// prunes an already-pruned cache in place.
 func launchdPruneStampMode(root string, slim bool) string {
+	profile := jobProfileFull
+	if slim {
+		profile = jobProfileSlim
+	}
+	return launchdPruneStampProfile(root, profile)
+}
+
+// The stamp names the mode too: toggling slim/display re-prunes from .orig (and back),
+// it never prunes an already-pruned cache in place.
+func launchdPruneStampProfile(root string, profile int) string {
 	var stamp string
 	if !isWatch(root) && !hasAppCryptex(root) {
 		stamp = strings.TrimSuffix(launchdPruneVersion, "\n") + "-noapp"
 	} else {
 		stamp = strings.TrimSuffix(launchdPruneVersion, "\n")
 	}
-	if slim && !isWatch(root) {
-		stamp += "-slim"
+	if !isWatch(root) {
+		switch profile {
+		case jobProfileSlim:
+			stamp += "-slim"
+		case jobProfileDisplay:
+			stamp += "-display"
+		}
 	}
 	return stamp + "\n"
 }
@@ -668,6 +724,14 @@ func jobProgram(job map[string]any) string {
 func pruneLaunchdCache(root string) error { return pruneLaunchdCacheMode(root, false) }
 
 func pruneLaunchdCacheMode(root string, slim bool) error {
+	profile := jobProfileFull
+	if slim {
+		profile = jobProfileSlim
+	}
+	return pruneLaunchdCacheProfile(root, profile)
+}
+
+func pruneLaunchdCacheProfile(root string, profile int) error {
 	xpcDir := filepath.Join(root, "System/Library/xpc")
 	cachePath := filepath.Join(xpcDir, "launchd.plist")
 	origPath := cachePath + ".orig"
@@ -685,9 +749,11 @@ func pruneLaunchdCacheMode(root string, slim bool) error {
 		return fmt.Errorf("read .launchd.pruned: %w", stampErr)
 	}
 	watch := isWatch(root)
-	slim = slim && !watch
+	if watch {
+		profile = jobProfileFull
+	}
 	appCryptex := watch || hasAppCryptex(root)
-	wantStamp := launchdPruneStampMode(root, slim)
+	wantStamp := launchdPruneStampProfile(root, profile)
 	current := stampErr == nil && string(stamp) == wantStamp
 	if origErr == nil {
 		if current {
@@ -735,7 +801,7 @@ func pruneLaunchdCacheMode(root string, slim bool) error {
 		return origErr
 	}
 
-	pruneLaunchdDocWith(doc, watch, appCryptex, slim)
+	pruneLaunchdDocWith(doc, watch, appCryptex, profile)
 	if jobs, ok := doc["LaunchDaemons"].(map[string]any); origErr == nil && !watch && (!ok || !hasNativeJobs(jobs)) {
 		return fmt.Errorf("launchd.plist.orig has no usable LaunchDaemons after pruning; restore the matching firmware's original and retry")
 	}
@@ -824,12 +890,13 @@ func disabledLabels(watch bool) []string {
 	return append(out, accountServiceLabels...)
 }
 
-func pruneLaunchdDoc(doc map[string]any) { pruneLaunchdDocWith(doc, false, true, false) }
+func pruneLaunchdDoc(doc map[string]any) { pruneLaunchdDocWith(doc, false, true, jobProfileFull) }
 
-func pruneLaunchdDocFor(doc map[string]any, watch bool) { pruneLaunchdDocWith(doc, watch, true, false) }
+func pruneLaunchdDocFor(doc map[string]any, watch bool) { pruneLaunchdDocWith(doc, watch, true, jobProfileFull) }
 
-func pruneLaunchdDocWith(doc map[string]any, watch, appCryptex bool, slim ...bool) {
-	slimMode := len(slim) > 0 && slim[0] && !watch
+func pruneLaunchdDocWith(doc map[string]any, watch, appCryptex bool, profile int) {
+	slimMode := profile == jobProfileSlim && !watch
+	displayMode := profile == jobProfileDisplay && !watch
 	if lds, ok := doc["LaunchDaemons"].(map[string]any); ok {
 		disabled := map[string]bool{}
 		for _, l := range disabledLabels(watch) {
@@ -847,6 +914,10 @@ func pruneLaunchdDocWith(doc map[string]any, watch, appCryptex bool, slim ...boo
 			// full prune keeps it eager. iDroid's own jobs are not in this table yet
 			// (ownJobs adds them after).
 			if slimMode && !slimKeepLabels[label] {
+				delete(lds, key)
+				continue
+			}
+			if displayMode && !displayKeepLabels[label] {
 				delete(lds, key)
 				continue
 			}
@@ -880,7 +951,7 @@ func pruneLaunchdDocWith(doc map[string]any, watch, appCryptex bool, slim ...boo
 		for _, key := range launchdDisabledAppExtensions {
 			delete(appex, key)
 		}
-		if slimMode { // no widgets/posters in slim mode: no AppExtension jobs at all
+		if slimMode || displayMode { // no widgets/posters in slim/display mode: no AppExtension jobs at all
 			for key := range appex {
 				delete(appex, key)
 			}
@@ -1030,6 +1101,7 @@ func jobCmd(args []string) (result error) {
 	root := fl.String("root", "", "the root")
 	packages := fl.Bool("packages", false, "register the launch daemons of the rootless bootstrap's packages")
 	slim := fl.Bool("slim", false, "keep only the essential and Android-backed launch daemons (no SpringBoard)")
+	display := fl.Bool("display", false, "keep only what hosting one app's scene takes (backboardd and essentials, no SpringBoard)")
 	islandFill := fl.String("island-fill", "", "yes or no: draw the idle Dynamic Island pill in SpringBoard; empty: leave it")
 	fl.Parse(args)
 	if *root == "" || fl.NArg() != 0 {
@@ -1037,6 +1109,15 @@ func jobCmd(args []string) (result error) {
 	}
 	if *islandFill != "" && *islandFill != "yes" && *islandFill != "no" {
 		usage()
+	}
+	if *slim && *display {
+		usage()
+	}
+	jobProfile := jobProfileFull
+	if *slim {
+		jobProfile = jobProfileSlim
+	} else if *display {
+		jobProfile = jobProfileDisplay
 	}
 	// macOS has its own offline launchd pruning (pruneMacLaunchd) and no iOS guest daemons,
 	// so `fwprep job` refreshes macOS launchd pruning, shared-cache patches, our Mac
@@ -1117,7 +1198,7 @@ func jobCmd(args []string) (result error) {
 	stageErr := stageSystemApps(*root)
 	jobErr := disableDaemonsBut(filepath.Join(*root, "private/var/db/com.apple.xpc.launchd"), isWatch(*root), restored)
 	if jobErr == nil {
-		jobErr = pruneLaunchdCacheMode(*root, *slim)
+		jobErr = pruneLaunchdCacheProfile(*root, jobProfile)
 	}
 	if errors.Is(stageErr, errLaunchIndex) {
 		indexErr := stageErr

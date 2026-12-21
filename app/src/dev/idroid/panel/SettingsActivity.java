@@ -53,6 +53,9 @@ public final class SettingsActivity extends Activity {
     /** Slim mode's toggle, in the "panel" preferences (Apps page): fwprep job -slim. */
     static final String APPS_SLIM = "slim";
 
+    /** Display-only mode's toggle: fwprep job -display (backboardd and essentials only). */
+    static final String APPS_DISPLAY = "display";
+
     private Ui ui;
     private int WHITE, GREY, GREEN, RED;  // the palette (Ui), under the names the code reads
     static final String SITE = "https://idroid.run";

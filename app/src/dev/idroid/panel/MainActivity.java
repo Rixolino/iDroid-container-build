@@ -405,7 +405,8 @@ public final class MainActivity extends Activity {
         // Screen to land on, so the apps screen comes to the front instead; the slim
         // system keeps booting underneath for the app the user picks there.
         if (savedInstanceState == null && Device.current(this).ios()
-                && getSharedPreferences("panel", MODE_PRIVATE).getBoolean(SettingsActivity.APPS_SLIM, false)) {
+                && (getSharedPreferences("panel", MODE_PRIVATE).getBoolean(SettingsActivity.APPS_SLIM, false)
+                || getSharedPreferences("panel", MODE_PRIVATE).getBoolean(SettingsActivity.APPS_DISPLAY, false))) {
             android.content.Intent intent = getIntent();
             boolean opensApp = intent != null && (intent.getStringExtra(AppShortcut.EXTRA_BUNDLE) != null
                     || intent.getData() != null);
@@ -460,17 +461,20 @@ public final class MainActivity extends Activity {
             new Thread(() -> Kernel.bootFrameworkOnly(app, guestExe), "frameworks-only boot").start();
             return;
         }
-        // Slim mode (Settings > Apps toggle): launchd with only the essential and
-        // Android-backed daemons, no SpringBoard — so there is no home-ready to wait
-        // for; the app is opened by retrying the daemon's launch command instead. A
-        // running non-slim system is restarted first (GuestFiles applies -slim to the
-        // job cache on that boot); after the restart this activity is recreated with
-        // the same intent and bootedSlim() is true, so there is no loop.
-        if ("true".equals(intent.getStringExtra(AppShortcut.EXTRA_SLIM))) {
+        // Slim and display-only modes: launchd with a reduced job set (slim: essential
+        // and Android-backed daemons; display: backboardd and essentials only), no
+        // SpringBoard — so no home-ready to wait for; the app is opened by retrying the
+        // daemon's launch command instead. A running fuller system is restarted first
+        // (GuestFiles applies -slim/-display to the job cache on that boot); after the
+        // restart this activity is recreated with the same intent and bootedSlim() is
+        // true, so there is no loop.
+        boolean displayOnly = "true".equals(intent.getStringExtra(AppShortcut.EXTRA_DISPLAY));
+        if (displayOnly || "true".equals(intent.getStringExtra(AppShortcut.EXTRA_SLIM))) {
             pendingApp = bundle;
-            // The boot also reads this preference (GuestFiles: fwprep job -slim).
+            // The boot also reads this preference (GuestFiles: fwprep job -slim/-display).
             getSharedPreferences("panel", MODE_PRIVATE).edit()
-                    .putBoolean(SettingsActivity.APPS_SLIM, true).apply();
+                    .putBoolean(SettingsActivity.APPS_SLIM, !displayOnly)
+                    .putBoolean(SettingsActivity.APPS_DISPLAY, displayOnly).apply();
             final String target = bundle;
             final android.content.Context app = getApplicationContext();
             new Thread(() -> {
@@ -484,7 +488,8 @@ public final class MainActivity extends Activity {
         // (the restart recreates this activity, which asks again with the same intent).
         if (Kernel.bootedSlim() || Kernel.bootedFramework()) {
             getSharedPreferences("panel", MODE_PRIVATE).edit()
-                    .putBoolean(SettingsActivity.APPS_SLIM, false).apply();
+                    .putBoolean(SettingsActivity.APPS_SLIM, false)
+                    .putBoolean(SettingsActivity.APPS_DISPLAY, false).apply();
             final android.content.Context app = getApplicationContext();
             new Thread(() -> Kernel.restartPhone(app), "slim restore").start();
             return;

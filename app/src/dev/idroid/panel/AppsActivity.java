@@ -120,6 +120,7 @@ public final class AppsActivity extends Activity {
         java.util.List<CharSequence> items = new java.util.ArrayList<>();
         items.add(getString(R.string.apps_open));
         items.add(getString(R.string.apps_slim_open));
+        items.add(getString(R.string.apps_display_open));
         if (framework) items.add(getString(R.string.apps_framework_open));
         if (pin) items.add(getString(R.string.apps_add_home));
         Dialogs.builder(this)
@@ -129,11 +130,25 @@ public final class AppsActivity extends Activity {
                 .setItems(items.toArray(new CharSequence[0]), (d, i) -> {
                     if (i == 0) open(e, false);
                     else if (i == 1) open(e, true);
-                    else if (framework && i == 2) openFramework(e);
+                    else if (i == 2) openDisplay(e);
+                    else if (framework && i == 3) openFramework(e);
                     else if (!pinInstance(e))
                         Toast.makeText(this, R.string.apps_pin_failed, Toast.LENGTH_LONG).show();
                 })
                 .show();
+    }
+
+    /** Display-only: launchd with backboardd and essentials only, then open the app in its scene. */
+    private void openDisplay(IosApps.Entry e) {
+        try {
+            IosApps.instantiate(Kernel.home(this), e);
+        } catch (java.io.IOException ex) {
+            android.util.Log.w("iDroid", "Cannot instantiate " + e.bundleId, ex);
+        }
+        getSharedPreferences("panel", MODE_PRIVATE).edit()
+                .putBoolean(SettingsActivity.APPS_DISPLAY, true)
+                .putBoolean(SettingsActivity.APPS_SLIM, false).apply();
+        startActivity(AppShortcut.launchDisplayIntent(this, e));
     }
 
     /** Frameworks-only: ikernel boots this app's executable alone (no launchd, no daemons). */

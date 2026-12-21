@@ -164,8 +164,10 @@ final class Kernel {
         // Slim is known before the boot help is armed: no SpringBoard means no
         // home-ready ever, so the waiting-for-Home help and its restart must not run.
         bootedSlim = !safe && device.ios()
-                && c.getSharedPreferences("panel", Context.MODE_PRIVATE)
-                        .getBoolean(SettingsActivity.APPS_SLIM, false);
+                && (c.getSharedPreferences("panel", Context.MODE_PRIVATE)
+                        .getBoolean(SettingsActivity.APPS_SLIM, false)
+                || c.getSharedPreferences("panel", Context.MODE_PRIVATE)
+                        .getBoolean(SettingsActivity.APPS_DISPLAY, false));
         if (device == Device.PHONE && program.isEmpty() && panelEnabled(extra, panelSocket) && !bootedSlim)
             boot.watchPhone(Setup.firstBoot(c));
         String ikernel = c.getApplicationInfo().nativeLibraryDir + "/libikernel.so";
@@ -201,7 +203,8 @@ final class Kernel {
         // Read once so a change during startup takes effect on the next boot.
         File root = new File(home, "root");
         android.content.SharedPreferences panelPrefs = c.getSharedPreferences("panel", Context.MODE_PRIVATE);
-        bootedSlim = !safe && device.ios() && panelPrefs.getBoolean(SettingsActivity.APPS_SLIM, false);
+        bootedSlim = !safe && device.ios() && (panelPrefs.getBoolean(SettingsActivity.APPS_SLIM, false)
+                || panelPrefs.getBoolean(SettingsActivity.APPS_DISPLAY, false));
         boolean camera = device != Device.PHONE || !safe && panelPrefs.getBoolean(CameraLink.ENABLED, true);
         boolean sileoSetting = !safe && device == Device.PHONE
                 && panelPrefs.getBoolean(SileoBootstrap.ENABLED + device.model, false);
