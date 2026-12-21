@@ -588,9 +588,13 @@ jobs:
           echo "display boot: launchd still alive after 45s"
           kill "$slim_pid" 2>/dev/null || true
           tail -20 "$RUNNER_TEMP/display-boot.log"
-          # Then slim on the same root (re-prune from .orig, fresh scratch).
+          # Then slim on the same root (re-prune from .orig, fresh scratch). The display
+          # boot above was killed mid-flight; its asl store in the Data volume is cleared
+          # too: a re-pruned second boot died in launchd asl double-initialization
+          # ("asl fd already initialized") with the store left by the killed boot.
           build/host/fwprep job -slim -root "$SLIM_ROOT" > "$RUNNER_TEMP/fwprep-slim.log" 2>&1
           tail -5 "$RUNNER_TEMP/fwprep-slim.log"
+          rm -rf "$SLIM_ROOT/private/var/log/asl"
           mkdir -p "$SLIM_SCRATCH"
           "$IDROID_LOCAL_DIR/ikernel" --root "$SLIM_ROOT" --scratch "$SLIM_SCRATCH" \
             --panel-port 0 /sbin/launchd > "$RUNNER_TEMP/slim-boot.log" 2>&1 &
