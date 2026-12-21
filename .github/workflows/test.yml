@@ -576,6 +576,17 @@ jobs:
           # launchd; booting display first separates profile from second-boot state.)
           build/host/fwprep job -display -root "$SLIM_ROOT" > "$RUNNER_TEMP/fwprep-display.log" 2>&1
           tail -5 "$RUNNER_TEMP/fwprep-display.log"
+          # The app copies idroid-installd/dns/location binaries into the root at boot;
+          # this job has none, so drop those jobs or launchd spawns missing programs.
+          python3 - "$SLIM_ROOT/System/Library/xpc/launchd.plist" <<'PY'
+          import plistlib, sys
+          p = sys.argv[1]
+          with open(p, 'rb') as f: doc = plistlib.load(f)
+          jobs = doc.get('LaunchDaemons', {})
+          for k in [k for k in jobs if k.startswith('/System/Library/LaunchDaemons/dev.idroid.')]:
+              del jobs[k]
+          with open(p, 'wb') as f: plistlib.dump(doc, f, fmt=plistlib.FMT_BINARY)
+          PY
           DISPLAY_SCRATCH="$IDROID_LOCAL_DIR/display-scratch"
           mkdir -p "$DISPLAY_SCRATCH"
           "$IDROID_LOCAL_DIR/ikernel" --root "$SLIM_ROOT" --scratch "$DISPLAY_SCRATCH" \
@@ -594,6 +605,15 @@ jobs:
           # initialized"), and the store lives inside that image, not in host files.
           build/host/fwprep job -slim -root "$SLIM_ROOT" > "$RUNNER_TEMP/fwprep-slim.log" 2>&1
           tail -5 "$RUNNER_TEMP/fwprep-slim.log"
+          python3 - "$SLIM_ROOT/System/Library/xpc/launchd.plist" <<'PY'
+          import plistlib, sys
+          p = sys.argv[1]
+          with open(p, 'rb') as f: doc = plistlib.load(f)
+          jobs = doc.get('LaunchDaemons', {})
+          for k in [k for k in jobs if k.startswith('/System/Library/LaunchDaemons/dev.idroid.')]:
+              del jobs[k]
+          with open(p, 'wb') as f: plistlib.dump(doc, f, fmt=plistlib.FMT_BINARY)
+          PY
           # Where did the first boot leave its asl/log state?
           find "$SLIM_ROOT/private/var/log" "$SLIM_ROOT/Library/Logs" -type f 2>/dev/null | head -40 || true
           ls -la "$SLIM_ROOT/private/var/log" 2>/dev/null | head -20 || true
