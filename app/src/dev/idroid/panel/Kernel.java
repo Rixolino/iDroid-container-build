@@ -42,9 +42,15 @@ final class Kernel {
     /**
      * Whether the running boot is slim (Settings > Apps): launchd with only the essential
      * and Android-backed daemons (fwprep job -slim, applied by GuestFiles at each boot),
-     * no SpringBoard. Set by boot from the same preference GuestFiles reads.
+     * with the scene host retained. Set from the profile selected at boot.
      */
     private static volatile boolean bootedSlim;
+    private static volatile boolean bootedDisplay;
+
+    /** The reduced profile actually selected for this boot. */
+    static boolean matchesReducedProfile(boolean display) {
+        return bootedSlim && bootedDisplay == display && !bootedFramework;
+    }
 
     /**
      * Frameworks-only mode: a guest executable to boot instead of launchd for the next
@@ -121,6 +127,13 @@ final class Kernel {
         // Only trust the socket when we have no launchd handle (an earlier app process).
         if (process == null && panelAnswers(c)) {
             Device current = Device.current(c);
+            if (current.ios()) {
+                java.util.List<String> profile = lines(new File(home(c), "boot-profile"));
+                String name = profile.isEmpty() ? "" : profile.get(0);
+                bootedSlim = "slim".equals(name) || "display".equals(name);
+                bootedDisplay = "display".equals(name);
+                bootedFramework = "framework".equals(name);
+            }
             if (current == Device.MAC) activeMacPanelSpec = savedMacPanelSpec(c);
             if ((current == Device.PHONE || current == Device.MAC) && video == null)
                 video = VideoDecoderLink.reattach(home(c), current == Device.MAC);
@@ -161,8 +174,7 @@ final class Kernel {
             singleProgram = null;
             bootedFramework = true;
         }
-        // Slim is known before the boot help is armed: no SpringBoard means no
-        // home-ready ever, so the waiting-for-Home help and its restart must not run.
+        // Reduced profiles launch the requested app directly. Do not wait for Home-ready.
         bootedSlim = !safe && device.ios()
                 && (c.getSharedPreferences("panel", Context.MODE_PRIVATE)
                         .getBoolean(SettingsActivity.APPS_SLIM, false)
@@ -203,8 +215,9 @@ final class Kernel {
         // Read once so a change during startup takes effect on the next boot.
         File root = new File(home, "root");
         android.content.SharedPreferences panelPrefs = c.getSharedPreferences("panel", Context.MODE_PRIVATE);
-        bootedSlim = !safe && device.ios() && (panelPrefs.getBoolean(SettingsActivity.APPS_SLIM, false)
+        bootedSlim = !safe && !bootedFramework && device.ios() && (panelPrefs.getBoolean(SettingsActivity.APPS_SLIM, false)
                 || panelPrefs.getBoolean(SettingsActivity.APPS_DISPLAY, false));
+        bootedDisplay = bootedSlim && panelPrefs.getBoolean(SettingsActivity.APPS_DISPLAY, false);
         boolean camera = device != Device.PHONE || !safe && panelPrefs.getBoolean(CameraLink.ENABLED, true);
         boolean sileoSetting = !safe && device == Device.PHONE
                 && panelPrefs.getBoolean(SileoBootstrap.ENABLED + device.model, false);
@@ -235,10 +248,12 @@ final class Kernel {
                 ? BootStats.resolveDynamicIslandMode(panelPrefs.getString(DYNAMIC_ISLAND, "off"), extra)
                 : "off";
         boolean islandFill = "always".equals(islandMode);
+        final String profile = bootedFramework ? "framework" : bootedDisplay ? "display" : bootedSlim ? "slim" : "full";
         // Guest file staging, fwprep helpers, and locale sync touch different paths from gpu-host
         // startup; overlap them on a worker thread and join before reading camera/Sileo state.
+        java.util.concurrent.atomic.AtomicBoolean jobsReady = new java.util.concurrent.atomic.AtomicBoolean();
         Runnable guestPrep = () -> {
-            GuestFiles.install(c, root, camera, sileoSetting, islandFill);
+            jobsReady.set(GuestFiles.install(c, root, camera, sileoSetting, islandFill, profile));
             syncAppliedSerial(home, bootSerial);
             if (device.ios()) Locales.apply(c, root);  // Android's languages, region, clock format
         };
@@ -255,6 +270,11 @@ final class Kernel {
             } finally {
                 awaitPrep.run();
             }
+        }
+        if (bootedSlim && !jobsReady.get()) {
+            synchronized (boot) { boot.failed = true; }
+            Log.e(TAG, "Cannot prepare reduced launchd profile; see " + new File(home, "fwprep-job.log"));
+            return State.FAILED;
         }
         boolean sileo = sileoSetting && SileoBootstrap.isInstalled(root);
         boolean tweaks = sileo && panelPrefs.getBoolean(SileoBootstrap.TWEAKS_ENABLED + device.model, false);
@@ -345,6 +365,11 @@ final class Kernel {
                     .redirectErrorStream(true)
                     .redirectOutput(new File(home, "ikernel.log"))
                     .start();
+            try (java.io.FileWriter profileFile = new java.io.FileWriter(new File(home, "boot-profile"))) {
+                profileFile.write(bootedFramework ? "framework\n" : bootedDisplay ? "display\n" : bootedSlim ? "slim\n" : "full\n");
+            } catch (IOException e) {
+                Log.w(TAG, "cannot record boot profile", e);
+            }
             synchronized (boot) {
                 boot.launched = android.os.SystemClock.elapsedRealtime();
                 boot.child = process;
@@ -644,8 +669,17 @@ final class Kernel {
      */
     static synchronized void bootFrameworkOnly(Context c, String guestExe) {
         if (Device.current(c) != Device.PHONE || !hasFirmware(c)) return;
+        restart(c);
         singleProgram = guestExe;
-        restartPhone(c);
+        boot(c);
+    }
+
+    /** Ensure the requested reduced profile is running before sending a launch command. */
+    static synchronized State ensureReduced(Context c, boolean display) {
+        if (Device.current(c) != Device.PHONE || !hasFirmware(c)) return State.NO_FIRMWARE;
+        boolean running = process != null && process.isAlive() || panelAnswers(c);
+        if (running && !matchesReducedProfile(display)) restart(c);
+        return boot(c);
     }
 
     /** Restarts macOS with freshly resolved panel geometry when desktop settings change. */
@@ -861,6 +895,7 @@ final class Kernel {
         singleProgram = null;
         bootedFramework = false;
         bootedSlim = false;
+        bootedDisplay = false;
         BackgroundService.stop();
         WifiLink.stop();
         ExitReport.finish();

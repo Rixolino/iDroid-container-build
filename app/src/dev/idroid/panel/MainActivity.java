@@ -478,8 +478,9 @@ public final class MainActivity extends Activity {
             final String target = bundle;
             final android.content.Context app = getApplicationContext();
             new Thread(() -> {
-                if (!Kernel.bootedSlim() && Kernel.panelAnswers(app)) Kernel.restartPhone(app);
-                else launchSlimApp(app, target);
+                if (Kernel.ensureReduced(app, displayOnly) == Kernel.State.RUNNING)
+                    launchSlimApp(app, target);
+                else android.util.Log.w("iDroid", "Cannot boot reduced profile for " + target);
             }, "slim boot").start();
             return;
         }
