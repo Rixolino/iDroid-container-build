@@ -569,7 +569,6 @@ jobs:
           time build/host/fwprep install -slim -local-ipsw -firmware "$IDROID_LOCAL_DIR/firmware-slim" \
             -root "$SLIM_ROOT" -ikernel "$PWD/build/android/ikernel" \
             < "$IDROID_LOCAL_DIR/fw.ipsw" 2>&1 | grep -v '^progress ' | tail -30
-          rm -f "$IDROID_LOCAL_DIR/fw.ipsw"
           df -h "$IDROID_LOCAL_DIR" | tail -1
           # Display-only first, on the virgin root: backboardd and essentials only.
           # (A display boot after a slim boot died in asl double-initialization in
@@ -593,23 +592,31 @@ jobs:
           git clone --depth 1 https://github.com/blacktop/ipsw "$RUNNER_TEMP/ipsw-src"
           (cd "$RUNNER_TEMP/ipsw-src" && GOTOOLCHAIN=auto go build -o ~/go/bin/ipsw ./cmd/ipsw)
           "$IDROID_LOCAL_DIR/ikernel" --root "$SLIM_ROOT" --scratch "$DISPLAY_SCRATCH" \
-            --panel-port 0 /sbin/launchd > "$RUNNER_TEMP/display-boot.log" 2>&1 &
+            --panel-port 0 --log trap /sbin/launchd > "$RUNNER_TEMP/display-boot.log" 2>&1 &
           slim_pid=$!
           sleep 45
           if ! kill -0 "$slim_pid" 2>/dev/null || grep -q "pid 1 (/sbin/launchd) exits" "$RUNNER_TEMP/display-boot.log"; then
             echo "display launchd died at boot:"; tail -80 "$RUNNER_TEMP/display-boot.log"; exit 1
           fi
           echo "display boot: launchd still alive after 45s"
-          # Dump SpringBoard's threads (SIGQUIT to ikernel) and symbolicate the main
-          # thread: if startup finished it idles in kevent wait; if it is stuck, the
-          # frames name the synchronous XPC call it is waiting on.
-          kill -30 "$slim_pid" || true
+          # Dump SpringBoard's threads (SIGQUIT to its host pid) and symbolicate the
+          # main thread against a raw-extracted cryptex cache (the installed slim cache
+          # has its .symbols discarded): if startup finished it idles in kevent wait;
+          # if stuck, the frames name the synchronous XPC call it waits on.
+          python3 -c "
+          import zipfile
+          zipfile.ZipFile('$IDROID_LOCAL_DIR/fw.ipsw').extract('141-09773-235.dmg.aea', '$RUNNER_TEMP')
+          "
+          build/host/fwprep extract "$RUNNER_TEMP/141-09773-235.dmg.aea" "$RUNNER_TEMP/cry" > /dev/null 2>&1
+          SBHOST=$(grep -a 'posix_spawn.*SpringBoard' "$RUNNER_TEMP/display-boot.log" | tail -1 | sed -E 's/.*host ([0-9]+).*/\1/')
+          echo "SpringBoard host pid: $SBHOST"
+          kill -30 "$SBHOST" || true
           sleep 3
-          grep -a "thread $slim_pid" "$RUNNER_TEMP/display-boot.log" | head -3 || true
-          grep -a -A35 "thread $slim_pid" "$RUNNER_TEMP/display-boot.log" | grep -oE "0x[0-9a-f]+" | sort -u | while read a; do
+          grep -a "thread $SBHOST" "$RUNNER_TEMP/display-boot.log" | head -3 || true
+          grep -a -A35 "thread $SBHOST" "$RUNNER_TEMP/display-boot.log" | grep -oE "0x[0-9a-f]+" | sort -u | while read a; do
             printf '%s ' "$a"
-            ~/go/bin/ipsw dyld a2s "$SLIM_ROOT/private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e" "$a" 2>&1 | tail -n 1
-          done
+            ~/go/bin/ipsw dyld a2s "$RUNNER_TEMP/cry/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e" "$a" 2>&1 | tail -n 1
+          done || true
           kill "$slim_pid" 2>/dev/null || true
           tail -20 "$RUNNER_TEMP/display-boot.log"
           grep -a "com.apple.SpringBoard" "$SLIM_ROOT/private/var/log/com.apple.xpc.launchd/launchd.log" | tail -5 || true
@@ -658,6 +665,7 @@ jobs:
           echo "slim boot: launchd still alive after 60s"
           kill "$slim_pid" 2>/dev/null || true
           tail -20 "$RUNNER_TEMP/slim-boot.log"
+          rm -f "$IDROID_LOCAL_DIR/fw.ipsw"
       - name: Remote slim install (HTTP range extraction)
         run: |
           set -o pipefail
