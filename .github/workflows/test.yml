@@ -648,8 +648,10 @@ jobs:
       - name: Remote slim install (HTTP range extraction)
         run: |
           set -o pipefail
+          pkill -f ikernel || true
+          sleep 2
           rm -rf "$IDROID_LOCAL_DIR/root-slim" "$IDROID_LOCAL_DIR/slim-scratch" \
-            "$IDROID_LOCAL_DIR/display-scratch" "$IDROID_LOCAL_DIR/asl-clean-scratch"
+            "$IDROID_LOCAL_DIR/display-scratch" "$IDROID_LOCAL_DIR/asl-clean-scratch" || true
           df -h "$IDROID_LOCAL_DIR" | tail -1
           # The minimal download: fwprep reads the IPSW by ranges and extracts only the
           # slim-filtered paths, so most of the 11 GB archive is never fetched. The
