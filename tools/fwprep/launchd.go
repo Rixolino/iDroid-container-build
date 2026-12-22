@@ -19,7 +19,7 @@ import (
 
 // Bump whenever the pruning rules change so existing roots automatically re-prune from
 // launchd.plist.orig on the next `fwprep data`.
-const launchdPruneVersion = "p1-2-v42\n"
+const launchdPruneVersion = "p1-2-v43\n"
 
 // Daemons backed by the App cryptex (141-08824-252.dmg). When a root lacks
 // private/preboot/Cryptexes/App (e.g. an older root booting offline before backfill, or a
@@ -618,6 +618,10 @@ var displayKeepLabels = map[string]bool{
 	"com.apple.seld":            true,
 	"com.apple.aonsensed":       true,
 	"com.apple.logd_helper":     true,
+	// SpringBoard queries com.apple.coremedia.systemcontroller.xpc at startup, and
+	// mediaserverd hosts it: without mediaserverd the display boot hangs on SpringBoard.
+	"com.apple.mediaserverd": true,
+	"com.apple.audiomxd":     true,
 }
 
 // Job profile for the launchd cache prune: full, slim, or display-only.

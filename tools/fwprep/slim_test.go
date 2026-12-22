@@ -80,12 +80,12 @@ func TestSlimPruneKeepsAndroidBackedOnly(t *testing.T) {
 	}
 	pruneLaunchdDocWith(display, false, true, jobProfileDisplay)
 	djobs := display["LaunchDaemons"].(map[string]any)
-	for _, keep := range []string{"/a", "/d", "/g", "/j", "/k", "/l", "/m", "/n", "/o"} {
+	for _, keep := range []string{"/a", "/c", "/d", "/g", "/j", "/k", "/l", "/m", "/n", "/o"} {
 		if _, ok := djobs[keep]; !ok {
 			t.Fatalf("display dropped %s", keep)
 		}
 	}
-	for _, drop := range []string{"/b", "/c"} {
+	for _, drop := range []string{"/b"} {
 		if _, ok := djobs[drop]; ok {
 			t.Fatalf("display kept %s", drop)
 		}
