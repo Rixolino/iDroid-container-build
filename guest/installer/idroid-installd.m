@@ -918,44 +918,65 @@ static void openIosApp(NSString *bundleId) {
   // Direct spawn fallback: FrontBoard's scene host is up in slim/display, and an app
   // process connects to backboardd itself at startup. Spawn it once per bundle (the
   // Android side retries the FIFO command for minutes; respawning would stack copies),
-  // with its container as home so sandbox/container paths line up with a normal launch.
+  // with its data container as home. Everything is read from the filesystem (bundle and
+  // container metadata), not via LS/MCM XPC: asking those services for a system app
+  // killed this daemon outright on device (no log line, respawned by launchd).
   static NSMutableSet *directSpawned;
-  if (!directSpawned) directSpawned = [NSMutableSet set];
+  if (!directSpawned) directSpawned = [[NSMutableSet alloc] init];
   if (![directSpawned containsObject:bundleId]) {
     [directSpawned addObject:bundleId];
-    LSApplicationProxy *proxy = [NSClassFromString(@"LSApplicationProxy") applicationProxyForIdentifier:bundleId];
-    NSDictionary *info = proxy.bundleURL.path.length
-        ? [NSDictionary dictionaryWithContentsOfFile:[proxy.bundleURL.path stringByAppendingPathComponent:@"Info.plist"]] : nil;
-    NSString *exeName = info[@"CFBundleExecutable"];
-    BOOL existed = NO;
-    MCMContainer *container = [NSClassFromString(@"MCMContainer") containerWithIdentifier:bundleId createIfNecessary:YES existed:&existed error:nil];
-    NSString *home = container.url.path;
-    if (exeName.length && home.length) {
-      [NSFileManager.defaultManager createDirectoryAtPath:[home stringByAppendingPathComponent:@"tmp"] withIntermediateDirectories:YES attributes:nil error:nil];
-      char *argv[] = {NULL, NULL};
-      NSString *exePath = [proxy.bundleURL.path stringByAppendingPathComponent:exeName];
-      argv[0] = (char *)exePath.UTF8String;
-      extern char **environ;
-      char *homeEnv = NULL, *fixedEnv = NULL, *tmpEnv = NULL;
-      size_t count = 0;
-      while (environ && environ[count]) count++;
-      char **envp = calloc(count + 4, sizeof(char *));
-      size_t slot = 0;
-      for (size_t i = 0; i < count; i++) {
-        if (!strncmp(environ[i], "HOME=", 5) || !strncmp(environ[i], "CFFIXED_USER_HOME=", 18) || !strncmp(environ[i], "TMPDIR=", 7)) continue;
-        envp[slot++] = environ[i];
+    @try {
+      NSString *bundlesRoot = @"/private/var/containers/Bundle/Application";
+      NSString *exePath = nil, *home = nil;
+      for (NSString *uuid in [NSFileManager.defaultManager contentsOfDirectoryAtPath:bundlesRoot error:nil]) {
+        NSString *dir = [bundlesRoot stringByAppendingPathComponent:uuid];
+        for (NSString *name in [NSFileManager.defaultManager contentsOfDirectoryAtPath:dir error:nil]) {
+          if (![name hasSuffix:@".app"]) continue;
+          NSString *bundleDir = [dir stringByAppendingPathComponent:name];
+          NSDictionary *info = [NSDictionary dictionaryWithContentsOfFile:[bundleDir stringByAppendingPathComponent:@"Info.plist"]];
+          if (![info[@"CFBundleIdentifier"] isEqualToString:bundleId]) continue;
+          NSString *exeName = info[@"CFBundleExecutable"];
+          if (exeName.length) exePath = [bundleDir stringByAppendingPathComponent:exeName];
+          break;
+        }
+        if (exePath) break;
       }
-      NSString *tmpPath = [home stringByAppendingPathComponent:@"tmp"];
-      homeEnv = strdup([@"HOME=" stringByAppendingString:home].UTF8String);
-      fixedEnv = strdup([@"CFFIXED_USER_HOME=" stringByAppendingString:home].UTF8String);
-      tmpEnv = strdup([@"TMPDIR=" stringByAppendingString:tmpPath].UTF8String);
-      envp[slot++] = homeEnv; envp[slot++] = fixedEnv; envp[slot++] = tmpEnv; envp[slot] = NULL;
-      pid_t pid = 0;
-      int rc = posix_spawn(&pid, exePath.UTF8String, NULL, NULL, argv, envp);
-      openIosAppLog([NSString stringWithFormat:@"%@ directSpawn rc=%d pid=%d exe=%@", bundleId, rc, pid, exePath]);
-      free(envp); free(homeEnv); free(fixedEnv); free(tmpEnv);
-    } else {
-      openIosAppLog([NSString stringWithFormat:@"%@ directSpawn skipped exe=%@ home=%@", bundleId, exeName, home]);
+      NSString *dataRoot = @"/private/var/mobile/Containers/Data/Application";
+      for (NSString *uuid in [NSFileManager.defaultManager contentsOfDirectoryAtPath:dataRoot error:nil]) {
+        NSString *dir = [dataRoot stringByAppendingPathComponent:uuid];
+        NSDictionary *meta = [NSDictionary dictionaryWithContentsOfFile:
+            [dir stringByAppendingPathComponent:@".com.apple.mobile_container_manager.metadata.plist"]];
+        id ident = meta[@"MCMMetadataIdentifier"];
+        if ([ident isKindOfClass:NSString.class] && [ident isEqualToString:bundleId]) { home = dir; break; }
+      }
+      if (exePath.length && home.length) {
+        [NSFileManager.defaultManager createDirectoryAtPath:[home stringByAppendingPathComponent:@"tmp"] withIntermediateDirectories:YES attributes:nil error:nil];
+        char *argv[] = {NULL, NULL};
+        argv[0] = (char *)exePath.UTF8String;
+        extern char **environ;
+        char *homeEnv = NULL, *fixedEnv = NULL, *tmpEnv = NULL;
+        size_t count = 0;
+        while (environ && environ[count]) count++;
+        char **envp = calloc(count + 4, sizeof(char *));
+        size_t slot = 0;
+        for (size_t i = 0; i < count; i++) {
+          if (!strncmp(environ[i], "HOME=", 5) || !strncmp(environ[i], "CFFIXED_USER_HOME=", 18) || !strncmp(environ[i], "TMPDIR=", 7)) continue;
+          envp[slot++] = environ[i];
+        }
+        NSString *tmpPath = [home stringByAppendingPathComponent:@"tmp"];
+        homeEnv = strdup([@"HOME=" stringByAppendingString:home].UTF8String);
+        fixedEnv = strdup([@"CFFIXED_USER_HOME=" stringByAppendingString:home].UTF8String);
+        tmpEnv = strdup([@"TMPDIR=" stringByAppendingString:tmpPath].UTF8String);
+        envp[slot++] = homeEnv; envp[slot++] = fixedEnv; envp[slot++] = tmpEnv; envp[slot] = NULL;
+        pid_t pid = 0;
+        int rc = posix_spawn(&pid, exePath.UTF8String, NULL, NULL, argv, envp);
+        openIosAppLog([NSString stringWithFormat:@"%@ directSpawn rc=%d pid=%d exe=%@", bundleId, rc, pid, exePath]);
+        free(envp); free(homeEnv); free(fixedEnv); free(tmpEnv);
+      } else {
+        openIosAppLog([NSString stringWithFormat:@"%@ directSpawn skipped exe=%@ home=%@", bundleId, exePath, home]);
+      }
+    } @catch (NSException *e) {
+      openIosAppLog([NSString stringWithFormat:@"%@ directSpawn exception %@ %@", bundleId, e.name, e.reason]);
     }
   }
   // Fallback: open the app's own URL scheme, the way a tapped link would (the same
