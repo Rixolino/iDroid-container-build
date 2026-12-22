@@ -151,7 +151,7 @@ func TestSlimKeepEntry(t *testing.T) {
 			t.Fatalf("slim dropped %s/%s", tc[0], tc[1])
 		}
 	}
-	drop := [][2]string{}
+	drop := [][2]string{
 		{"System/Library", "Personalization"},
 		{"System/Library", "PreferenceBundles"},
 		{"System/Library/Caches", "com.apple.Spotlight"},
