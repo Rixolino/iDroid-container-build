@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 )
@@ -16,26 +15,24 @@ import (
 // fwprep's local-IPSW path (parseLocalIPSW + AEA segment decryption + APFS extraction)
 // only ever touches the blocks of the paths it extracts, so with the slim filter most
 // of the 11 GB archive is never fetched: the fetched counter at the end of an install
-// says how much actually came over the wire. Reads are serialized through one block
-// cache (4 MiB blocks, wire-bound anyway); the counter is atomic for the log line.
+// says how much actually came over the wire. Each ReadAt is one Range request for
+// exactly the bytes asked for — the AEA layer above already caches decrypted segments,
+// and an extra block cache here only thrashes under APFS's scattered access pattern.
 type rangeIPSW struct {
-	url     string
-	size    int64
-	client  *http.Client
-	mu      sync.Mutex
-	blocks  map[int64][]byte
+	url    string
+	size   int64
+	client *http.Client
+
 	fetched atomic.Int64
 }
 
-const rangeBlockSize = 4 << 20
-
 func openRangeIPSW(url string) (*rangeIPSW, error) {
-	client := &http.Client{Timeout: 120 * time.Second}
+	client := &http.Client{Timeout: 180 * time.Second}
 	size, err := remoteSize(client, url)
 	if err != nil {
 		return nil, err
 	}
-	return &rangeIPSW{url: url, size: size, client: client, blocks: map[int64][]byte{}}, nil
+	return &rangeIPSW{url: url, size: size, client: client}, nil
 }
 
 func remoteSize(client *http.Client, url string) (int64, error) {
@@ -77,25 +74,28 @@ func remoteSize(client *http.Client, url string) (int64, error) {
 
 func (r *rangeIPSW) fetchedBytes() int64 { return r.fetched.Load() }
 
-// block returns the rangeBlockSize block starting at blockStart (the last may be short).
-func (r *rangeIPSW) block(blockStart int64) ([]byte, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if b, ok := r.blocks[blockStart]; ok {
-		return b, nil
+func (r *rangeIPSW) ReadAt(p []byte, off int64) (int, error) {
+	if off < 0 {
+		return 0, fmt.Errorf("negative offset %d", off)
 	}
-	end := min(blockStart+rangeBlockSize, r.size) - 1
+	if off >= r.size {
+		return 0, io.EOF
+	}
+	want := int64(len(p))
+	if off+want > r.size {
+		want = r.size - off
+	}
 	var data []byte
 	var lastErr error
-	for attempt := 0; attempt < 3; attempt++ {
+	for attempt := 0; attempt < 4; attempt++ {
 		if attempt > 0 {
 			time.Sleep(time.Duration(attempt) * time.Second)
 		}
 		req, err := http.NewRequest(http.MethodGet, r.url, nil)
 		if err != nil {
-			return nil, err
+			return 0, err
 		}
-		req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", blockStart, end))
+		req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", off, off+want-1))
 		resp, err := r.client.Do(req)
 		if err != nil {
 			lastErr = err
@@ -108,51 +108,31 @@ func (r *rangeIPSW) block(blockStart int64) ([]byte, error) {
 			continue
 		}
 		if resp.StatusCode != http.StatusPartialContent && resp.StatusCode != http.StatusOK {
-			lastErr = fmt.Errorf("range %d-%d: %s", blockStart, end, resp.Status)
+			lastErr = fmt.Errorf("range %d-%d: %s", off, off+want-1, resp.Status)
 			continue
 		}
-		data = body
+		// A 200 answer is the whole archive: take the wanted slice of it (counted
+		// honestly: every byte that came over the wire was fetched).
+		r.fetched.Add(int64(len(body)))
+		if int64(len(body)) == want {
+			data = body
+		} else if int64(len(body)) > want && resp.StatusCode == http.StatusOK {
+			data = body[off : off+want]
+		} else {
+			lastErr = fmt.Errorf("range %d-%d: got %d bytes", off, off+want-1, len(body))
+			continue
+		}
 		lastErr = nil
 		break
 	}
 	if lastErr != nil {
-		return nil, lastErr
+		return 0, lastErr
 	}
-	if int64(len(data)) != end-blockStart+1 {
-		return nil, fmt.Errorf("range %d-%d: got %d bytes", blockStart, end, len(data))
+	n := copy(p, data)
+	if int64(n) < want {
+		return n, io.EOF
 	}
-	r.fetched.Add(int64(len(data)))
-	if len(r.blocks) >= 16 {
-		for k := range r.blocks {
-			delete(r.blocks, k)
-			break
-		}
-	}
-	r.blocks[blockStart] = data
-	return data, nil
-}
-
-func (r *rangeIPSW) ReadAt(p []byte, off int64) (int, error) {
-	if off < 0 {
-		return 0, fmt.Errorf("negative offset %d", off)
-	}
-	if off >= r.size {
-		return 0, io.EOF
-	}
-	read := 0
-	for read < len(p) && off+int64(read) < r.size {
-		blockStart := (off + int64(read)) / rangeBlockSize * rangeBlockSize
-		b, err := r.block(blockStart)
-		if err != nil {
-			return read, err
-		}
-		n := copy(p[read:], b[off+int64(read)-blockStart:])
-		read += n
-	}
-	if read < len(p) {
-		return read, io.EOF
-	}
-	return read, nil
+	return n, nil
 }
 
 var _ io.ReaderAt = (*rangeIPSW)(nil)
