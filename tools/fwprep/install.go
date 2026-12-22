@@ -200,6 +200,7 @@ func install(args []string) error {
 	socket := fl.String("local-ipsw-socket", "", "private Unix socket for IPSW descriptor")
 	keep := fl.Bool("keep", false, "keep the images afterwards")
 	slim := fl.Bool("slim", false, "install only the files ikernel needs to boot one app (no built-in apps, no App cryptex)")
+	remote := fl.String("remote-ipsw", "", "URL of the IPSW to read by HTTP ranges (with -slim, only the kept paths' blocks are fetched)")
 	device := fl.String("device", phoneDevice, "the device the firmware is for")
 	fl.Parse(args)
 	if *firmware == "" || *root == "" || *ikernel == "" {
@@ -212,9 +213,13 @@ func install(args []string) error {
 	if *slim && (fw.cryptexImage == "" || *device == macDevice) {
 		return fmt.Errorf("slim install is for the iPhone and iPad firmware (the phone's layout)")
 	}
+	if *local && *remote != "" {
+		usage()
+	}
 	img := func(name string) string { return filepath.Join(*firmware, name) }
 	open := func(name string) (*image, error) { return openImage(img(name)) }
-	if *local {
+	var remoteSrc *rangeIPSW
+	if *local || *remote != "" {
 		if err := os.MkdirAll(*firmware, 0700); err != nil {
 			return err
 		}
@@ -227,9 +232,22 @@ func install(args []string) error {
 			}
 			defer source.Close()
 		}
-		archive, err := openLocalIPSW(source, fw)
-		if err != nil {
-			return err
+		var archive *localIPSW
+		if *remote != "" {
+			src, err := openRangeIPSW(*remote)
+			if err != nil {
+				return err
+			}
+			remoteSrc = src
+			archive, err = parseLocalIPSW(src, src.size, fw.members())
+			if err != nil {
+				return err
+			}
+		} else {
+			archive, err = openLocalIPSW(source, fw)
+			if err != nil {
+				return err
+			}
 		}
 		tree, err := archive.tree()
 		if err != nil {
@@ -369,7 +387,7 @@ func install(args []string) error {
 		return fmt.Errorf("device identity: %w", err)
 	}
 	treePath := img(fw.deviceTree)
-	if *local {
+	if *local || *remote != "" {
 		treePath += ".local"
 	}
 	if err := installRegistry(*root, treePath); err != nil {
@@ -393,7 +411,10 @@ func install(args []string) error {
 			return err
 		}
 	}
-	if !*keep && !*local {
+	if remoteSrc != nil {
+		fmt.Fprintf(os.Stderr, "fwprep: remote IPSW fetched %d of %d bytes\n", remoteSrc.fetchedBytes(), remoteSrc.size)
+	}
+	if !*keep && !*local && *remote == "" {
 		for _, name := range []string{fw.systemImage, fw.cryptexImage, fw.appCryptexImage} {
 			if name == "" {
 				continue

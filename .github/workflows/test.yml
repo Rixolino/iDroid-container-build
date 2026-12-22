@@ -645,6 +645,19 @@ jobs:
           echo "slim boot: launchd still alive after 60s"
           kill "$slim_pid" 2>/dev/null || true
           tail -20 "$RUNNER_TEMP/slim-boot.log"
+      - name: Remote slim install (HTTP range extraction)
+        run: |
+          set -o pipefail
+          # The minimal download: fwprep reads the IPSW by ranges and extracts only the
+          # slim-filtered paths, so most of the 11 GB archive is never fetched. The
+          # fetched-bytes line at the end is the evidence.
+          time build/host/fwprep install -remote-ipsw "$IPSW_URL" -slim \
+            -firmware "$IDROID_LOCAL_DIR/firmware-remote" \
+            -root "$IDROID_LOCAL_DIR/root-remote" -ikernel "$PWD/build/android/ikernel" \
+            2>&1 | grep -E "fwprep:|step|error" | tail -20
+          test -s "$IDROID_LOCAL_DIR/root-remote/private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e"
+          test -e "$IDROID_LOCAL_DIR/root-remote/sbin/launchd"
+          du -sh "$IDROID_LOCAL_DIR/root-remote"
       - name: Frameworks-only boot (single app executable, experimental)
         continue-on-error: true
         run: |
