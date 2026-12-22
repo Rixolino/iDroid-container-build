@@ -244,6 +244,7 @@ func install(args []string) error {
 				return err
 			}
 		} else {
+			var err error
 			archive, err = openLocalIPSW(source, fw)
 			if err != nil {
 				return err
