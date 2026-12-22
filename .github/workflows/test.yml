@@ -590,6 +590,8 @@ jobs:
           DISPLAY_SCRATCH="$IDROID_LOCAL_DIR/display-scratch"
           mkdir -p "$DISPLAY_SCRATCH"
           touch "$RUNNER_TEMP/boot1-marker"
+          git clone --depth 1 https://github.com/blacktop/ipsw "$RUNNER_TEMP/ipsw-src"
+          (cd "$RUNNER_TEMP/ipsw-src" && GOTOOLCHAIN=auto go build -o ~/go/bin/ipsw ./cmd/ipsw)
           "$IDROID_LOCAL_DIR/ikernel" --root "$SLIM_ROOT" --scratch "$DISPLAY_SCRATCH" \
             --panel-port 0 /sbin/launchd > "$RUNNER_TEMP/display-boot.log" 2>&1 &
           slim_pid=$!
@@ -598,6 +600,16 @@ jobs:
             echo "display launchd died at boot:"; tail -80 "$RUNNER_TEMP/display-boot.log"; exit 1
           fi
           echo "display boot: launchd still alive after 45s"
+          # Dump SpringBoard's threads (SIGQUIT to ikernel) and symbolicate the main
+          # thread: if startup finished it idles in kevent wait; if it is stuck, the
+          # frames name the synchronous XPC call it is waiting on.
+          kill -30 "$slim_pid" || true
+          sleep 3
+          grep -a "thread $slim_pid" "$RUNNER_TEMP/display-boot.log" | head -3 || true
+          grep -a -A35 "thread $slim_pid" "$RUNNER_TEMP/display-boot.log" | grep -oE "0x[0-9a-f]+" | sort -u | while read a; do
+            printf '%s ' "$a"
+            ~/go/bin/ipsw dyld a2s "$SLIM_ROOT/private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e" "$a" 2>&1 | tail -n 1
+          done
           kill "$slim_pid" 2>/dev/null || true
           tail -20 "$RUNNER_TEMP/display-boot.log"
           grep -a "com.apple.SpringBoard" "$SLIM_ROOT/private/var/log/com.apple.xpc.launchd/launchd.log" | tail -5 || true
