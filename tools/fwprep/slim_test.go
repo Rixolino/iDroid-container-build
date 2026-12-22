@@ -30,12 +30,14 @@ func TestSlimPruneKeepsAndroidBackedOnly(t *testing.T) {
 	}
 	pruneLaunchdDocWith(doc, false, true, jobProfileSlim)
 	jobs := doc["LaunchDaemons"].(map[string]any)
-	for _, keep := range []string{"/a", "/b", "/c", "/g", "/h", "/i"} {
+	// SpringBoard stays in slim too: it hosts frontboard.systemappservices, without
+	// which backboardd never creates an app's scene (the Apple-logo hang on device).
+	for _, keep := range []string{"/a", "/b", "/c", "/d", "/g", "/h", "/i"} {
 		if _, ok := jobs[keep]; !ok {
 			t.Fatalf("slim dropped %s", keep)
 		}
 	}
-	for _, drop := range []string{"/d", "/e", "/f"} {
+	for _, drop := range []string{"/e", "/f"} {
 		if _, ok := jobs[drop]; ok {
 			t.Fatalf("slim kept %s", drop)
 		}
@@ -58,8 +60,8 @@ func TestSlimPruneKeepsAndroidBackedOnly(t *testing.T) {
 		t.Fatalf("display stamp = %q", got)
 	}
 
-	// Display-only: backboardd and essentials stay, slim's Android-backed extras
-	// (location, media) and SpringBoard go.
+	// Display-only: backboardd, SpringBoard (frontboard.systemappservices) and
+	// essentials stay; slim's Android-backed extras (location, media) go.
 	display := map[string]any{
 		"LaunchDaemons": map[string]any{
 			"/a": job("com.apple.backboardd"),
@@ -75,12 +77,12 @@ func TestSlimPruneKeepsAndroidBackedOnly(t *testing.T) {
 	}
 	pruneLaunchdDocWith(display, false, true, jobProfileDisplay)
 	djobs := display["LaunchDaemons"].(map[string]any)
-	for _, keep := range []string{"/a", "/g", "/j", "/k", "/l"} {
+	for _, keep := range []string{"/a", "/d", "/g", "/j", "/k", "/l"} {
 		if _, ok := djobs[keep]; !ok {
 			t.Fatalf("display dropped %s", keep)
 		}
 	}
-	for _, drop := range []string{"/b", "/c", "/d"} {
+	for _, drop := range []string{"/b", "/c"} {
 		if _, ok := djobs[drop]; ok {
 			t.Fatalf("display kept %s", drop)
 		}

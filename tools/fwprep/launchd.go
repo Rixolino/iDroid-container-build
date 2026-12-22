@@ -19,7 +19,7 @@ import (
 
 // Bump whenever the pruning rules change so existing roots automatically re-prune from
 // launchd.plist.orig on the next `fwprep data`.
-const launchdPruneVersion = "p1-2-v37\n"
+const launchdPruneVersion = "p1-2-v38\n"
 
 // Daemons backed by the App cryptex (141-08824-252.dmg). When a root lacks
 // private/preboot/Cryptexes/App (e.g. an older root booting offline before backfill, or a
@@ -531,6 +531,7 @@ var slimKeepLabels = map[string]bool{
 	"com.apple.mobilegestalt.xpc":              true,
 	"com.apple.biomed":                         true,
 	"com.apple.lsd":                            true,
+	"com.apple.SpringBoard":                    true,
 	"com.apple.mDNSResponder.reloaded":         true,
 	"com.apple.audiomxd":                       true,
 	"com.apple.mediaserverd":                   true,
@@ -558,12 +559,14 @@ var slimKeepLabels = map[string]bool{
 }
 
 // Display-only mode (fwprep job -display): launchd keeps only what hosting one app's
-// scene takes — backboardd (display/input, FrontBoard) and the core services around it.
-// No SpringBoard, no media/location/network daemons: the app is opened straight after
-// boot, and anything needing more belongs to slim or full mode. iDroid's own jobs are
-// added after pruning and always stay.
+// scene takes — backboardd (display/input, FrontBoard), SpringBoard (it hosts
+// frontboard.systemappservices; without it backboardd never creates a scene and the
+// panel hangs on the boot logo) and the core services around them. No media, location
+// or network daemons: the app is opened straight after boot, and anything needing more
+// belongs to slim or full mode. iDroid's own jobs are added after pruning and always stay.
 var displayKeepLabels = map[string]bool{
 	"com.apple.backboardd":                 true,
+	"com.apple.SpringBoard":                true,
 	"com.apple.runningboardd":              true,
 	"com.apple.containermanagerd":          true,
 	"com.apple.containermanagerd.system":   true,

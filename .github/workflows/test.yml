@@ -600,6 +600,7 @@ jobs:
           echo "display boot: launchd still alive after 45s"
           kill "$slim_pid" 2>/dev/null || true
           tail -20 "$RUNNER_TEMP/display-boot.log"
+          grep -a "com.apple.SpringBoard" "$SLIM_ROOT/private/var/log/com.apple.xpc.launchd/launchd.log" | tail -5 || true
           echo "--- files the first boot changed in the root ---"
           find "$SLIM_ROOT" -newer "$RUNNER_TEMP/boot1-marker" -type f 2>/dev/null | head -60 || true
           # Then slim on the same root (re-prune from .orig, fresh scratch), with the
