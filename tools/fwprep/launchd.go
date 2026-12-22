@@ -19,7 +19,7 @@ import (
 
 // Bump whenever the pruning rules change so existing roots automatically re-prune from
 // launchd.plist.orig on the next `fwprep data`.
-const launchdPruneVersion = "p1-2-v44\n"
+const launchdPruneVersion = "p1-2-v45\n"
 
 // Daemons backed by the App cryptex (141-08824-252.dmg). When a root lacks
 // private/preboot/Cryptexes/App (e.g. an older root booting offline before backfill, or a
@@ -552,6 +552,7 @@ var slimKeepLabels = map[string]bool{
 	"com.apple.seld":                           true,
 	"com.apple.aonsensed":                      true,
 	"com.apple.locationd":                      true,
+	"com.apple.geod":                           true,
 	"com.apple.usernotificationsd":             true,
 	// mobileactivationd deliberately absent: in slim/display its keychain migration
 	// fails at every spawn and it dies mid-call, so SpringBoard's synchronous MadGate
@@ -590,6 +591,8 @@ var displayKeepLabels = map[string]bool{
 	"com.apple.cfprefsd.xpc.daemon.system": true,
 	"com.apple.cfprefsd.xpc.daemon":        true,
 	"com.apple.mobilegestalt.xpc":          true,
+	"com.apple.geod":                       true,
+	"com.apple.locationd":                  true,
 	"com.apple.biomed":                     true,
 	"com.apple.biometrickitd.pearl":        true,
 	"com.apple.iconservices.iconservicesagent": true,
