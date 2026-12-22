@@ -148,8 +148,9 @@ func slimKeepEntry(dir, name string) bool {
 	case "usr":
 		// sbin included: distnoted (kept in slim/display) lives in /usr/sbin, and a
 		// slim boot without it logs "No such file or directory" for the job forever.
+		// bin included: /usr/bin/log is how a stuck boot is diagnosed on device.
 		switch name {
-		case "lib", "libexec", "sbin", "share":
+		case "lib", "libexec", "sbin", "share", "bin":
 			return true
 		}
 		return false

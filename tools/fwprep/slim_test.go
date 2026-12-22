@@ -146,7 +146,7 @@ func TestSlimKeepEntry(t *testing.T) {
 		{"System/Library", "LaunchDaemons"}, {"System/Library", "Sandbox"},
 		{"System/Library", "TextInput"}, {"System/Library", "Filesystems"}, {"System/Library", "BackBoard"},
 		{"System/Library/Caches", "com.apple.dyld"},
-		{"usr", "libexec"}, {"usr", "lib"}, {"usr", "sbin"}, {"private", "var"}, {"private", "etc"}, {"", "tmp"}, {"Library", "Apple"},
+		{"usr", "libexec"}, {"usr", "lib"}, {"usr", "sbin"}, {"usr", "bin"}, {"private", "var"}, {"private", "etc"}, {"", "tmp"}, {"Library", "Apple"},
 		{"System/Library/Frameworks", "Foundation.framework"},
 	}
 	for _, tc := range keep {

@@ -19,7 +19,7 @@ import (
 
 // Bump whenever the pruning rules change so existing roots automatically re-prune from
 // launchd.plist.orig on the next `fwprep data`.
-const launchdPruneVersion = "p1-2-v43\n"
+const launchdPruneVersion = "p1-2-v44\n"
 
 // Daemons backed by the App cryptex (141-08824-252.dmg). When a root lacks
 // private/preboot/Cryptexes/App (e.g. an older root booting offline before backfill, or a
@@ -553,7 +553,10 @@ var slimKeepLabels = map[string]bool{
 	"com.apple.aonsensed":                      true,
 	"com.apple.locationd":                      true,
 	"com.apple.usernotificationsd":             true,
-	"com.apple.mobileactivationd":              true,
+	// mobileactivationd deliberately absent: in slim/display its keychain migration
+	// fails at every spawn and it dies mid-call, so SpringBoard's synchronous MadGate
+	// activation-state request is never answered and startup hangs on the boot logo
+	// (symbolicated dump on device). Without the job the lookup fails fast instead.
 	"com.apple.coreauthd":                      true,
 	// Needed to start an app at all, though no client asks for them by name first:
 	// sandboxd applies the sandbox profile, amfid answers code-signing queries dyld and
@@ -611,7 +614,7 @@ var displayKeepLabels = map[string]bool{
 	"com.apple.filesystems.apfs_iosd":      true,
 	"com.apple.coreauthd":                  true,
 	"com.apple.mobile.installd":            true,
-	"com.apple.mobileactivationd":          true,
+	// mobileactivationd absent on purpose (see slimKeepLabels).
 	// The core keeps whose absence stalls backboardd's clients (and, in CI, aborts
 	// launchd in asl double-initialization): they stay even in display mode.
 	"com.apple.PerfPowerServices": true,
