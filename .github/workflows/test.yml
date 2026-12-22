@@ -687,7 +687,8 @@ jobs:
       - name: Symbolicate the SpringBoard hang frames (device dump)
         continue-on-error: true
         run: |
-          go install github.com/blacktop/ipsw/cmd/ipsw@latest
+          git clone --depth 1 https://github.com/blacktop/ipsw "$RUNNER_TEMP/ipsw-src"
+          (cd "$RUNNER_TEMP/ipsw-src" && go build -o ~/go/bin/ipsw ./cmd/ipsw)
           CACHE="$IDROID_LOCAL_DIR/root/private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e"
           ~/go/bin/ipsw dyld a2s "$CACHE" \
             0x23c53ecd4 0x23c542308 0x23c542228 0x23c542074 0x1aef8d89c 0x1aef8dce8 \
