@@ -190,9 +190,10 @@
     <string name="apps_loading">Reading the apps…</string>
     <string name="firmware_choice_card">Version to install</string>
     <string name="firmware_minimal">Minimal (one app at a time)</string>
-    <string name="firmware_minimal_detail">The download is the same; on this device only the files a boot for one app needs are installed, and slim boot runs.</string>
+    <string name="firmware_minimal_detail">Reads the IPSW by ranges and fetches only the blocks of the files a boot for one app needs; slim boot runs.</string>
     <string name="firmware_downloads_card">What will be downloaded</string>
     <string name="firmware_download_total">Total to download</string>
+    <string name="firmware_remote_fetched">≈9.9 GB fetched by ranges (measured)</string>
     <string name="firmware_full_installs">Full install: everything, built-in apps included — about %1$s on this device.</string>
     <string name="firmware_minimal_installs">Minimal install: shared cache (about 2.4 GB), frameworks and the minimal daemons only. Left out: built-in apps, App cryptex, linguistic data, preinstalled assets, watch faces, health and onboarding bundles (several GB of the full image).</string>
     <string name="apps_slim">Slim mode: app only, minimal services</string>

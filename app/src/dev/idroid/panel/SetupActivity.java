@@ -846,7 +846,8 @@ public final class SetupActivity extends Activity {
                     Setup.bytes(device.sizes[i]), null);
         }
         ui.row(downloads, getString(R.string.firmware_download_total),
-                Setup.bytes(FirmwareDownload.total(this)), null);
+                minimal ? getString(R.string.firmware_remote_fetched)
+                        : Setup.bytes(FirmwareDownload.total(this)), null);
         text(body, getString(minimal ? R.string.firmware_minimal_installs : R.string.firmware_full_installs,
                 Setup.bytes(device.storageNeeded)), 14, GREY);
     }
