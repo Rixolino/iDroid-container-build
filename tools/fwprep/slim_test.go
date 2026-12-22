@@ -136,7 +136,7 @@ func TestClearStaleRunState(t *testing.T) {
 // the firmware (built-in apps first).
 func TestSlimKeepEntry(t *testing.T) {
 	keep := [][2]string{
-		{"", "System"}, {"", "usr"}, {"", "private"},
+		{"", "System"}, {"", "usr"}, {"", "private"}, {"", "Applications"}, {"System", "Applications"},
 		{"System", "Library"}, {"System", "Cryptexes"},
 		{"System/Library", "Frameworks"}, {"System/Library", "PrivateFrameworks"},
 		{"System/Library", "CoreServices"}, {"System/Library", "xpc"},
@@ -151,9 +151,7 @@ func TestSlimKeepEntry(t *testing.T) {
 			t.Fatalf("slim dropped %s/%s", tc[0], tc[1])
 		}
 	}
-	drop := [][2]string{
-		{"", "Applications"},
-		{"System", "Applications"},
+	drop := [][2]string{}
 		{"System/Library", "Personalization"},
 		{"System/Library", "PreferenceBundles"},
 		{"System/Library/Caches", "com.apple.Spotlight"},

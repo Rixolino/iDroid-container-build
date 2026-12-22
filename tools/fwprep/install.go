@@ -118,8 +118,9 @@ func installEntries(system bool, cacheDir string) entryFilter {
 // install time), BackBoard (backboardd aborts at boot without its
 // EventProcessorConfiguration.plist), the runtime libraries and libexec daemons under
 // usr, and the Data skeleton under private/var.
-// Everything Apple ships beyond that (the built-in apps, personalization assets, the
-// preference bundles UI, ...) is not extracted at all. Nothing extracted is modified:
+// Everything Apple ships beyond that (personalization assets, the preference
+// bundles UI, linguistic data, ...) is not extracted at all; the built-in apps stay
+// (SpringBoard enumerates them to finish startup). Nothing extracted is modified:
 // the cache patching afterwards is the same one a full install does. A slim root is
 // one-way: without the built-in apps (SpringBoard among them) only a slim boot fits
 // it; the full system needs a full install again.
@@ -127,12 +128,14 @@ func slimKeepEntry(dir, name string) bool {
 	switch dir {
 	case "":
 		switch name {
-		case "System", "usr", "Library", "private", "etc", "bin", "sbin", "var", "tmp":
+		case "System", "usr", "Library", "private", "etc", "bin", "sbin", "var", "tmp", "Applications":
 			return true
 		}
 		return false
 	case "System":
-		return name == "Library" || name == "Cryptexes"
+		// Applications stays: SpringBoard enumerates the built-in apps from there to
+		// finish startup (without them it hangs on the boot logo in slim/display).
+		return name == "Library" || name == "Cryptexes" || name == "Applications"
 	case "System/Library":
 		switch name {
 		case "Caches", "CoreServices", "Frameworks", "PrivateFrameworks", "xpc",
