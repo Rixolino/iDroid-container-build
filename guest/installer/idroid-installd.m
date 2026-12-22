@@ -915,6 +915,49 @@ static void openIosApp(NSString *bundleId) {
   BOOL ok = [ws respondsToSelector:@selector(openApplicationWithBundleID:)] && [ws openApplicationWithBundleID:bundleId];
   openIosAppLog([NSString stringWithFormat:@"%@ openApplication=%d ws=%@", bundleId, ok, ws]);
   if (ok) return;
+  // Direct spawn fallback: FrontBoard's scene host is up in slim/display, and an app
+  // process connects to backboardd itself at startup. Spawn it once per bundle (the
+  // Android side retries the FIFO command for minutes; respawning would stack copies),
+  // with its container as home so sandbox/container paths line up with a normal launch.
+  static NSMutableSet *directSpawned;
+  if (!directSpawned) directSpawned = [NSMutableSet set];
+  if (![directSpawned containsObject:bundleId]) {
+    [directSpawned addObject:bundleId];
+    LSApplicationProxy *proxy = [NSClassFromString(@"LSApplicationProxy") applicationProxyForIdentifier:bundleId];
+    NSDictionary *info = proxy.bundleURL.path.length
+        ? [NSDictionary dictionaryWithContentsOfFile:[proxy.bundleURL.path stringByAppendingPathComponent:@"Info.plist"]] : nil;
+    NSString *exeName = info[@"CFBundleExecutable"];
+    BOOL existed = NO;
+    MCMContainer *container = [NSClassFromString(@"MCMContainer") containerWithIdentifier:bundleId createIfNecessary:YES existed:&existed error:nil];
+    NSString *home = container.url.path;
+    if (exeName.length && home.length) {
+      [NSFileManager.defaultManager createDirectoryAtPath:[home stringByAppendingPathComponent:@"tmp"] withIntermediateDirectories:YES attributes:nil error:nil];
+      char *argv[] = {NULL, NULL};
+      NSString *exePath = [proxy.bundleURL.path stringByAppendingPathComponent:exeName];
+      argv[0] = (char *)exePath.UTF8String;
+      extern char **environ;
+      char *homeEnv = NULL, *fixedEnv = NULL, *tmpEnv = NULL;
+      size_t count = 0;
+      while (environ && environ[count]) count++;
+      char **envp = calloc(count + 4, sizeof(char *));
+      size_t slot = 0;
+      for (size_t i = 0; i < count; i++) {
+        if (!strncmp(environ[i], "HOME=", 5) || !strncmp(environ[i], "CFFIXED_USER_HOME=", 18) || !strncmp(environ[i], "TMPDIR=", 7)) continue;
+        envp[slot++] = environ[i];
+      }
+      NSString *tmpPath = [home stringByAppendingPathComponent:@"tmp"];
+      homeEnv = strdup([@"HOME=" stringByAppendingString:home].UTF8String);
+      fixedEnv = strdup([@"CFFIXED_USER_HOME=" stringByAppendingString:home].UTF8String);
+      tmpEnv = strdup([@"TMPDIR=" stringByAppendingString:tmpPath].UTF8String);
+      envp[slot++] = homeEnv; envp[slot++] = fixedEnv; envp[slot++] = tmpEnv; envp[slot] = NULL;
+      pid_t pid = 0;
+      int rc = posix_spawn(&pid, exePath.UTF8String, NULL, NULL, argv, envp);
+      openIosAppLog([NSString stringWithFormat:@"%@ directSpawn rc=%d pid=%d exe=%@", bundleId, rc, pid, exePath]);
+      free(envp); free(homeEnv); free(fixedEnv); free(tmpEnv);
+    } else {
+      openIosAppLog([NSString stringWithFormat:@"%@ directSpawn skipped exe=%@ home=%@", bundleId, exeName, home]);
+    }
+  }
   // Fallback: open the app's own URL scheme, the way a tapped link would (the same
   // sensitive-URL path the quick actions use for Settings pages).
   LSApplicationProxy *proxy = [NSClassFromString(@"LSApplicationProxy") applicationProxyForIdentifier:bundleId];
