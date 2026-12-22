@@ -920,14 +920,20 @@ static void openIosApp(NSString *bundleId) {
   LSApplicationProxy *proxy = [NSClassFromString(@"LSApplicationProxy") applicationProxyForIdentifier:bundleId];
   NSString *plistPath = [proxy.bundleURL.path stringByAppendingPathComponent:@"Info.plist"];
   NSDictionary *info = plistPath.length ? [NSDictionary dictionaryWithContentsOfFile:plistPath] : nil;
-  NSString *scheme = nil;
+  NSString *scheme = nil, *privateScheme = nil;
   for (id type in info[@"CFBundleURLTypes"]) {
     id schemes = [type objectForKey:@"CFBundleURLSchemes"];
     if (![schemes isKindOfClass:NSArray.class]) continue;
-    for (id s in schemes)
-      if ([s isKindOfClass:NSString.class] && [(NSString *)s length]) { scheme = s; break; }
+    for (id s in schemes) {
+      if (![s isKindOfClass:NSString.class] || ![(NSString *)s length]) continue;
+      // Public schemes (maps://) cold-launch the app; x- private ones (x-maps-reopen://)
+      // only bring a running instance forward, so they are the fallback, not the first pick.
+      if ([(NSString *)s hasPrefix:@"x-"] || [(NSString *)s hasPrefix:@"X-"]) { if (!privateScheme) privateScheme = s; }
+      else if (!scheme) scheme = s;
+    }
     if (scheme.length) break;
   }
+  if (!scheme.length) scheme = privateScheme;
   BOOL urlOk = NO;
   if (scheme.length) {
     NSURL *url = [NSURL URLWithString:[scheme stringByAppendingString:@"://"]];
