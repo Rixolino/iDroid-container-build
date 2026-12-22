@@ -890,6 +890,19 @@ static void runAction(char command) {
 // commands; 'L' is Location). Only [A-Za-z0-9.-] is taken, so the
 // line can never become anything else; SpringBoard opens the app (built-in or installed
 // alike) in the one shared iOS system, as a tap on its icon would.
+static void openIosAppLog(NSString *line) {
+  NSString *path = @"/private/var/idroid/open.log";
+  NSString *text = [line stringByAppendingString:@"\n"];
+  NSFileHandle *handle = [NSFileHandle fileHandleForWritingAtPath:path];
+  if (!handle) {
+    [text writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    return;
+  }
+  [handle seekToEndOfFile];
+  [handle writeData:[text dataUsingEncoding:NSUTF8StringEncoding]];
+  [handle closeFile];
+}
+
 static void openIosApp(NSString *bundleId) {
   if (!bundleId.length || bundleId.length > 255) return;
   for (NSUInteger i = 0; i < bundleId.length; i++) {
@@ -900,7 +913,34 @@ static void openIosApp(NSString *bundleId) {
   dlopen("/System/Library/Frameworks/CoreServices.framework/CoreServices", RTLD_LAZY);
   LSApplicationWorkspace *ws = [NSClassFromString(@"LSApplicationWorkspace") defaultWorkspace];
   BOOL ok = [ws respondsToSelector:@selector(openApplicationWithBundleID:)] && [ws openApplicationWithBundleID:bundleId];
-  if (!ok) NSLog(@"cannot open iOS app %@", bundleId);
+  openIosAppLog([NSString stringWithFormat:@"%@ openApplication=%d ws=%@", bundleId, ok, ws]);
+  if (ok) return;
+  // Fallback: open the app's own URL scheme, the way a tapped link would (the same
+  // sensitive-URL path the quick actions use for Settings pages).
+  LSApplicationProxy *proxy = [NSClassFromString(@"LSApplicationProxy") applicationProxyForIdentifier:bundleId];
+  NSString *plistPath = [proxy.bundleURL.path stringByAppendingPathComponent:@"Info.plist"];
+  NSDictionary *info = plistPath.length ? [NSDictionary dictionaryWithContentsOfFile:plistPath] : nil;
+  NSString *scheme = nil;
+  for (id type in info[@"CFBundleURLTypes"]) {
+    id schemes = [type objectForKey:@"CFBundleURLSchemes"];
+    if (![schemes isKindOfClass:NSArray.class]) continue;
+    for (id s in schemes)
+      if ([s isKindOfClass:NSString.class] && [(NSString *)s length]) { scheme = s; break; }
+    if (scheme.length) break;
+  }
+  BOOL urlOk = NO;
+  if (scheme.length) {
+    NSURL *url = [NSURL URLWithString:[scheme stringByAppendingString:@"://"]];
+    urlOk = [ws respondsToSelector:@selector(openSensitiveURL:withOptions:)]
+        && [ws openSensitiveURL:url withOptions:@{}];
+    if (!urlOk) {
+      void *framework = dlopen("/System/Library/PrivateFrameworks/SpringBoardServices.framework/SpringBoardServices", RTLD_LAZY);
+      Boolean (*openSensitiveURL)(CFURLRef, Boolean) = framework ? dlsym(framework, "SBSOpenSensitiveURLAndUnlock") : NULL;
+      if (openSensitiveURL) { openSensitiveURL((__bridge CFURLRef)url, false); urlOk = YES; }
+    }
+  }
+  openIosAppLog([NSString stringWithFormat:@"%@ openURL scheme=%@ ok=%d", bundleId, scheme, urlOk]);
+  if (!urlOk) NSLog(@"cannot open iOS app %@", bundleId);
 }
 
 static void watchControls(void) {
