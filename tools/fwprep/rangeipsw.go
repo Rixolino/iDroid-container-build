@@ -107,21 +107,19 @@ func (r *rangeIPSW) ReadAt(p []byte, off int64) (int, error) {
 			lastErr = err
 			continue
 		}
-		if resp.StatusCode != http.StatusPartialContent && resp.StatusCode != http.StatusOK {
-			lastErr = fmt.Errorf("range %d-%d: %s", off, off+want-1, resp.Status)
+		// Only a true 206 is usable: a 200 answer means the server ignored the Range
+		// header (redirects can strip it), and accepting slices of a whole-archive
+		// body per request would pull the archive down over and over.
+		if resp.StatusCode != http.StatusPartialContent {
+			lastErr = fmt.Errorf("range %d-%d: %s (server ignored Range)", off, off+want-1, resp.Status)
 			continue
 		}
-		// A 200 answer is the whole archive: take the wanted slice of it (counted
-		// honestly: every byte that came over the wire was fetched).
 		r.fetched.Add(int64(len(body)))
-		if int64(len(body)) == want {
-			data = body
-		} else if int64(len(body)) > want && resp.StatusCode == http.StatusOK {
-			data = body[off : off+want]
-		} else {
+		if int64(len(body)) != want {
 			lastErr = fmt.Errorf("range %d-%d: got %d bytes", off, off+want-1, len(body))
 			continue
 		}
+		data = body
 		lastErr = nil
 		break
 	}

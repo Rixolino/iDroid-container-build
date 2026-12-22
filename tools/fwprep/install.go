@@ -234,6 +234,9 @@ func install(args []string) error {
 		}
 		var archive *localIPSW
 		if *remote != "" {
+			// Fewer extract workers over the wire: parallel random access thrashes
+			// the AEA segment cache and refetches the same segments repeatedly.
+			workers = 2
 			src, err := openRangeIPSW(*remote)
 			if err != nil {
 				return err
