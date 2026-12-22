@@ -38,6 +38,8 @@ jobs:
           build/host/fwprep extract work/sym/141-09773-235.dmg.aea work/sym/cry 2>&1 | tail -2
           ls work/sym/cry/System/Library/Caches/com.apple.dyld/ | head
       - name: Build ipsw and symbolicate
+        env:
+          GOTOOLCHAIN: auto
         run: |
           git clone --depth 1 https://github.com/blacktop/ipsw "$RUNNER_TEMP/ipsw-src"
           (cd "$RUNNER_TEMP/ipsw-src" && go build -o ~/go/bin/ipsw ./cmd/ipsw)

@@ -686,6 +686,8 @@ jobs:
           tail -40 "$RUNNER_TEMP/fw-boot.log"
       - name: Symbolicate the SpringBoard hang frames (device dump)
         continue-on-error: true
+        env:
+          GOTOOLCHAIN: auto
         run: |
           git clone --depth 1 https://github.com/blacktop/ipsw "$RUNNER_TEMP/ipsw-src"
           (cd "$RUNNER_TEMP/ipsw-src" && go build -o ~/go/bin/ipsw ./cmd/ipsw)
