@@ -684,6 +684,16 @@ jobs:
           grep -E "cannot load|errno|abort|exits, status|panic" "$RUNNER_TEMP/fw-boot.log" | head -25
           echo "--- last lines ---"
           tail -40 "$RUNNER_TEMP/fw-boot.log"
+      - name: Symbolicate the SpringBoard hang frames (device dump)
+        continue-on-error: true
+        run: |
+          go install github.com/blacktop/ipsw/cmd/ipsw@latest
+          CACHE="$IDROID_LOCAL_DIR/root/private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e"
+          ~/go/bin/ipsw dyld a2s "$CACHE" \
+            0x23c53ecd4 0x23c542308 0x23c542228 0x23c542074 0x1aef8d89c 0x1aef8dce8 \
+            0x1805b3ae0 0x180b18e34 0x180afd9e4 0x180b59f00 \
+            0x1aef73ac4 0x1aef824e0 0x1aef81fcc 0x18e9289e4 0x1aef71ccc 0x1aef8bfb4 0x1aef7a87c \
+            0x18a0c8de0 2>&1 | tail -30
       - name: Wallpaper preview and ABI tests
         run: |
           # This job pins the iPhone cache. A missing overlay must fail the test.
