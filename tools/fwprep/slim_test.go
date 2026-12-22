@@ -76,12 +76,13 @@ func TestSlimPruneKeepsAndroidBackedOnly(t *testing.T) {
 			"/n": job("com.apple.bulletinboardd"),
 			"/o": job("com.apple.mobile.lockdown"),
 			"/p": job("com.apple.weatherd"),
+			"/q": job("com.apple.managedconfigurationd"),
 		},
 		"AppExtensions": map[string]any{"/w": job("com.apple.weather.widget")},
 	}
 	pruneLaunchdDocWith(display, false, true, jobProfileDisplay)
 	djobs := display["LaunchDaemons"].(map[string]any)
-	for _, keep := range []string{"/a", "/b", "/c", "/d", "/g", "/j", "/k", "/l", "/m", "/n", "/o"} {
+	for _, keep := range []string{"/a", "/b", "/c", "/d", "/g", "/j", "/k", "/l", "/m", "/n", "/o", "/q"} {
 		if _, ok := djobs[keep]; !ok {
 			t.Fatalf("display dropped %s", keep)
 		}

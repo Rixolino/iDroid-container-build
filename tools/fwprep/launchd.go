@@ -19,7 +19,7 @@ import (
 
 // Bump whenever the pruning rules change so existing roots automatically re-prune from
 // launchd.plist.orig on the next `fwprep data`.
-const launchdPruneVersion = "p1-2-v45\n"
+const launchdPruneVersion = "p1-2-v46\n"
 
 // Daemons backed by the App cryptex (141-08824-252.dmg). When a root lacks
 // private/preboot/Cryptexes/App (e.g. an older root booting offline before backfill, or a
@@ -534,6 +534,7 @@ var slimKeepLabels = map[string]bool{
 	"com.apple.iconservices.iconservicesagent": true,
 	"com.apple.sleepd":                         true,
 	"com.apple.manageddeviced":                 true,
+	"com.apple.managedconfigurationd":          true,
 	"com.apple.chronod":                        true,
 	"com.apple.bulletinboardd":                 true,
 	"com.apple.mobile.lockdown":                true,
@@ -598,6 +599,7 @@ var displayKeepLabels = map[string]bool{
 	"com.apple.iconservices.iconservicesagent": true,
 	"com.apple.sleepd":                     true,
 	"com.apple.manageddeviced":             true,
+	"com.apple.managedconfigurationd":      true,
 	"com.apple.chronod":                    true,
 	"com.apple.bulletinboardd":             true,
 	"com.apple.mobile.lockdown":            true,
