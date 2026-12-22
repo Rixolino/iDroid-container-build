@@ -74,7 +74,7 @@ func TestSlimPruneKeepsAndroidBackedOnly(t *testing.T) {
 			"/l": job("com.apple.mobilegestalt.xpc"),
 			"/m": job("com.apple.chronod"),
 			"/n": job("com.apple.bulletinboardd"),
-			"/o": job("com.apple.lockdownd"),
+			"/o": job("com.apple.mobile.lockdown"),
 		},
 		"AppExtensions": map[string]any{"/w": job("com.apple.weather.widget")},
 	}
